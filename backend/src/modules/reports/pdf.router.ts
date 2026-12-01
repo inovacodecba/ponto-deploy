@@ -21,7 +21,7 @@ router.get('/mirror/pdf', requireAuth, requireRole('admin', 'manager'), async (r
   const [empRes, recordsRes, adjRes] = await Promise.all([
     supabaseAdmin
       .from('employees')
-      .select('id, full_name, cpf, position, department, work_schedules(name, expected_daily_hours)')
+      .select('id, name, cpf, position, department, work_schedules(name, expected_daily_hours)')
       .eq('id', employee_id)
       .eq('company_id', companyId)
       .single(),
@@ -82,7 +82,7 @@ router.get('/mirror/pdf', requireAuth, requireRole('admin', 'manager'), async (r
   const balanceLabel     = balanceH >= 0 ? `+${balanceH}h` : `${balanceH}h`
 
   const mirrorData = {
-    employee:    { name: emp.full_name, cpf: emp.cpf, position: emp.position, department: emp.department },
+    employee:    { name: emp.name, cpf: emp.cpf, position: emp.position, department: emp.department },
     period:      { month },
     schedule:    emp.work_schedules ? { name: emp.work_schedules.name, expected_hours: dailyHours } : null,
     summary:     { days_worked: daysWorked, total_worked_hours: totalWorkedHours, expected_hours: expectedHours, balance_label: balanceLabel },
@@ -92,7 +92,7 @@ router.get('/mirror/pdf', requireAuth, requireRole('admin', 'manager'), async (r
 
   try {
     const pdfBuffer = await generateMirrorPdf(mirrorData)
-    const filename  = `espelho-ponto-${emp.full_name.replace(/\s+/g, '-')}-${month}.pdf`
+    const filename  = `espelho-ponto-${emp.name.replace(/\s+/g, '-')}-${month}.pdf`
     res.set({
       'Content-Type':        'application/pdf',
       'Content-Disposition': `attachment; filename="${filename}"`,
