@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "Ponto QR",
+    "slug": "ponto-qr",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#2563eb"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.inovacode.pontoqr",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Necessário para escanear o QR Code de ponto.",
+        "NSLocationWhenInUseUsageDescription": "Necessário para verificar sua localização no momento da batida."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#2563eb"
+      },
+      "package": "com.inovacode.pontoqr",
+      "permissions": [
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ]
+    },
+    "plugins": [
+      "expo-camera",
+      "expo-location",
+      "expo-secure-store"
+    ]
+  }
+}

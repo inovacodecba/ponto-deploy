@@ -1,0 +1,76 @@
+import 'dotenv/config'
+import express from 'express'
+import cors from 'cors'
+import helmet from 'helmet'
+import rateLimit from 'express-rate-limit'
+
+import timeRecordsRouter from './modules/time-records/time-records.router'
+import locationsRouter   from './modules/locations/locations.router'
+import employeesRouter   from './modules/employees/employees.router'
+import reportsRouter     from './modules/reports/reports.router'
+import pdfRouter        from './modules/reports/pdf.router'
+
+const app  = express()
+const PORT = process.env.PORT ?? 3000
+
+// ----------------------------------------------------------------
+// Middlewares globais
+// ----------------------------------------------------------------
+
+app.set('trust proxy', 1)  // para capturar IP real via X-Forwarded-For
+
+app.use(helmet())
+app.use(cors({
+  origin: process.env.ALLOWED_ORIGINS?.split(',') ?? '*',
+  methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+}))
+app.use(express.json({ limit: '1mb' }))
+
+// Rate limiting: 60 req/min por IP (proteção básica)
+app.use(rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Muitas requisições. Tente novamente em 1 minuto.' },
+}))
+
+// Rate limiting mais restrito para a rota de punch (20 batidas/min por IP)
+const punchLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: { error: 'Limite de batidas atingido. Tente novamente em 1 minuto.' },
+})
+
+// ----------------------------------------------------------------
+// Rotas
+// ----------------------------------------------------------------
+
+app.get('/health', (_req, res) => res.json({ status: 'ok', ts: new Date().toISOString() }))
+
+app.use('/api/time-records', timeRecordsRouter)
+app.use('/api/time-records/punch', punchLimiter)
+app.use('/api/locations',    locationsRouter)
+app.use('/api/employees',    employeesRouter)
+app.use('/api/reports',      reportsRouter)
+app.use('/api/reports',      pdfRouter)
+
+// 404
+app.use((_req, res) => res.status(404).json({ error: 'Rota não encontrada' }))
+
+// Error handler
+app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error(err)
+  res.status(500).json({ error: 'Erro interno do servidor' })
+})
+
+// ----------------------------------------------------------------
+// Start
+// ----------------------------------------------------------------
+
+app.listen(PORT, () => {
+  console.log(`🚀 Servidor rodando na porta ${PORT}`)
+  console.log(`   ENV: ${process.env.NODE_ENV ?? 'development'}`)
+})
+
+export default app

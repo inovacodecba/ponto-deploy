@@ -1,0 +1,40 @@
+import { supabase } from './supabase'
+
+const API = process.env.NEXT_PUBLIC_API_URL ?? process.env.API_URL ?? 'http://localhost:3000'
+
+async function authHeaders(): Promise<HeadersInit> {
+  const { data: { session } } = await supabase.auth.getSession()
+  return session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}
+}
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${API}${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(await authHeaders()),
+      ...init.headers,
+    },
+  })
+
+  const json = await res.json()
+  if (!res.ok) throw new Error(json.error ?? `Erro ${res.status}`)
+  return json as T
+}
+
+export async function apiDownloadBlob(path: string): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(`${API}${path}`, {
+    headers: { ...(await authHeaders()) },
+  })
+
+  if (!res.ok) {
+    const json = await res.json().catch(() => ({}))
+    throw new Error((json as any).error ?? `Erro ${res.status}`)
+  }
+
+  const disposition = res.headers.get('Content-Disposition') ?? ''
+  const match = disposition.match(/filename="([^"]+)"/)
+  const filename = match ? match[1] : 'download.pdf'
+  const blob = await res.blob()
+  return { blob, filename }
+}
