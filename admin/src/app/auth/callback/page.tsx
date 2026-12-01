@@ -13,10 +13,14 @@ export default function AuthCallbackPage() {
   const [ready,    setReady]      = useState(false)
 
   useEffect(() => {
-    // Supabase coloca os tokens no hash da URL após o clique no e-mail
-    supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY') setReady(true)
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && session)) setReady(true)
     })
+    // O evento pode ter disparado antes do listener existir
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) setReady(true)
+    })
+    return () => sub.subscription.unsubscribe()
   }, [])
 
   async function handleSave(e: React.FormEvent) {
