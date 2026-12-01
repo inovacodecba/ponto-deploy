@@ -32,14 +32,14 @@ export default function AuthPage() {
         return
       }
 
-      // 2. Verifica o token no Supabase (cria sessão no browser)
-      const { error: otpErr } = await supabase.auth.verifyOtp({
-        token_hash: json.token_hash,
-        type:       'email',
+      // 2. Setar sessão diretamente com os tokens retornados pelo backend
+      const { error: sessErr } = await supabase.auth.setSession({
+        access_token:  json.access_token,
+        refresh_token: json.refresh_token,
       })
 
-      if (otpErr) {
-        setError(otpErr.message)
+      if (sessErr) {
+        setError(sessErr.message)
         setLoading(false)
         return
       }

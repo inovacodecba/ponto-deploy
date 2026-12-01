@@ -4,23 +4,27 @@ import { supabase } from '../../config/supabase'
 const router = Router()
 
 // POST /api/auth/admin-login
-// Gera um token de login via service role (sem e-mail, sem senha)
-// Válido apenas para employees com role='admin'
+// Autentica admin sem senha: gera magic link server-side, verifica o token
+// server-side também e devolve a sessão completa ao frontend.
 router.post('/admin-login', async (req: Request, res: Response) => {
   const { email } = req.body ?? {}
   if (!email || typeof email !== 'string') {
     return res.status(400).json({ error: 'E-mail obrigatório' })
   }
 
-  // Buscar usuário pelo e-mail via admin API
-  const { data: userData, error: userErr } = await supabase.auth.admin.getUserByEmail(email.trim())
+  const emailTrimmed = email.trim().toLowerCase()
+
+  // 1. Buscar usuário pelo e-mail via admin API
+  const { data: userData, error: userErr } =
+    await supabase.auth.admin.getUserByEmail(emailTrimmed)
+
   if (userErr || !userData?.user) {
     return res.status(403).json({ error: 'Usuário não encontrado' })
   }
 
   const userId = userData.user.id
 
-  // Verificar se é admin na tabela employees
+  // 2. Verificar se é admin na tabela employees
   const { data: emp, error: empErr } = await supabase
     .from('employees')
     .select('role')
@@ -32,18 +36,37 @@ router.post('/admin-login', async (req: Request, res: Response) => {
     return res.status(403).json({ error: 'Acesso negado: não é administrador' })
   }
 
-  // Gerar magic link token server-side (não envia e-mail)
-  const { data: linkData, error: linkErr } = await supabase.auth.admin.generateLink({
-    type: 'magiclink',
-    email: email.trim(),
-  })
+  // 3. Gerar magic link token server-side
+  const { data: linkData, error: linkErr } =
+    await supabase.auth.admin.generateLink({
+      type: 'magiclink',
+      email: emailTrimmed,
+    })
 
   if (linkErr || !linkData?.properties?.hashed_token) {
     console.error('generateLink error:', linkErr)
-    return res.status(500).json({ error: 'Erro ao gerar token de acesso' })
+    return res.status(500).json({ error: 'Erro ao gerar token: ' + linkErr?.message })
   }
 
-  return res.json({ token_hash: linkData.properties.hashed_token })
+  // 4. Verificar o token server-side (usando service role) → retorna sessão
+  const { data: sessionData, error: sessionErr } =
+    await (supabase.auth as any).verifyOtp({
+      token_hash: linkData.properties.hashed_token,
+      type: 'magiclink',
+    })
+
+  if (sessionErr || !sessionData?.session) {
+    console.error('verifyOtp error:', sessionErr)
+    return res.status(500).json({
+      error: 'Erro ao criar sessão: ' + (sessionErr?.message ?? 'token inválido'),
+    })
+  }
+
+  // 5. Retornar tokens ao frontend
+  return res.json({
+    access_token:  sessionData.session.access_token,
+    refresh_token: sessionData.session.refresh_token,
+  })
 })
 
 export default router
