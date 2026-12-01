@@ -4,3 +4,4 @@ out/
 .env.local
 .env.production.local
 *.log
+next-env.d.ts
