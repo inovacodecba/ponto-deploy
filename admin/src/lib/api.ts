@@ -1,6 +1,12 @@
 import { supabase } from './supabase'
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? process.env.API_URL ?? 'http://localhost:3000'
+// No browser: URL relativa (mesmo domínio via Vercel rewrite /api/*)
+// No servidor Next.js: API_URL injetado pela binding do Vercel
+// Em dev local: localhost:3000
+const API =
+  typeof window !== 'undefined'
+    ? (process.env.NEXT_PUBLIC_API_URL ?? '')
+    : (process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000')
 
 async function authHeaders(): Promise<HeadersInit> {
   const { data: { session } } = await supabase.auth.getSession()
