@@ -27,7 +27,7 @@ export default function Sidebar() {
       {/* Logo */}
       <div className="flex items-center gap-2.5 px-5 py-5 border-b border-gray-100">
         <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center text-white text-sm font-bold">P</div>
-        <span className="font-bold text-gray-900">Ponto QR</span>
+        <span className="font-bold text-gray-900">Ponto Code</span>
         <span className="ml-auto text-xs bg-brand-50 text-brand-600 font-semibold px-2 py-0.5 rounded-full">Admin</span>
       </div>
 

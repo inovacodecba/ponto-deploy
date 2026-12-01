@@ -97,7 +97,7 @@ export default function ScannerScreen() {
       <View style={s.center}>
         <Ionicons name="camera-outline" size={48} color="#9ca3af" />
         <Text style={s.permText}>Permissão de câmera negada</Text>
-        <Text style={s.permHint}>Vá em Configurações do celular e libere a câmera para o app Ponto QR.</Text>
+        <Text style={s.permHint}>Vá em Configurações do celular e libere a câmera para o app Ponto Code.</Text>
       </View>
     )
   }

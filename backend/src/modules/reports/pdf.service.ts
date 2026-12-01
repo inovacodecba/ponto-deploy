@@ -101,7 +101,7 @@ function buildHtml(d: MirrorData): string {
     </div>
     <div style="text-align:right;font-size:9px;color:#9ca3af">
       <p>Gerado em ${new Date().toLocaleString('pt-BR')}</p>
-      <p style="margin-top:2px">PontoQR · Sistema REP-P</p>
+      <p style="margin-top:2px">PontoCode · Sistema REP-P</p>
     </div>
   </div>
 
@@ -135,7 +135,7 @@ function buildHtml(d: MirrorData): string {
   </table>
 
   <div class="footer">
-    Documento gerado pelo sistema PontoQR (REP-P) conforme Portaria 671/2021 do MTE.
+    Documento gerado pelo sistema PontoCode (REP-P) conforme Portaria 671/2021 do MTE.
     Hash de integridade garantido por registro imutável em banco de dados.
   </div>
 </body>

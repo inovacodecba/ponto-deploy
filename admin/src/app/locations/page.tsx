@@ -238,7 +238,7 @@ function QrModal({ location, onClose }: { location: Location; onClose: () => voi
 
     const p = doc.createElement('p')
     p.style.cssText = 'margin-top:8px;color:#6b7280;font-size:13px'
-    p.textContent = 'Escaneie com o app Ponto QR'
+    p.textContent = 'Escaneie com o app Ponto Code'
 
     body.appendChild(h2)
     body.appendChild(img)

@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Ponto QR — Admin',
+  title: 'Ponto Code — Admin',
   description: 'Painel de gestão do sistema de ponto',
 }
 

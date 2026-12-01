@@ -85,7 +85,7 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </View>
 
-      <Text style={s.version}>Ponto QR v1.0.0</Text>
+      <Text style={s.version}>Ponto Code v1.0.0</Text>
     </ScrollView>
   )
 }

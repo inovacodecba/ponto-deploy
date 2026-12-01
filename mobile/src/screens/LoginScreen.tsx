@@ -39,7 +39,7 @@ export default function LoginScreen() {
         <View style={s.logoBox}>
           <Text style={s.logoIcon}>⬛</Text>
         </View>
-        <Text style={s.title}>Ponto QR</Text>
+        <Text style={s.title}>Ponto Code</Text>
         <Text style={s.subtitle}>Registre sua presença de forma simples e segura</Text>
       </View>
 
