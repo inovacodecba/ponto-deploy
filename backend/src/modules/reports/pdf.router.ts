@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express'
 import { requireAuth, requireRole } from '../../shared/middleware/auth'
-import { supabaseAdmin } from '../../config/supabase'
+import { supabase as supabaseAdmin } from '../../config/supabase'
 import { generateMirrorPdf } from './pdf.service'
 
 const router = Router()
