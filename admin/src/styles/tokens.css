@@ -1,0 +1,99 @@
+/*
+ * Tema do Ponto Code — única fonte de cores, fontes, raios, sombras e movimento.
+ * Cores em canais RGB para o Tailwind aplicar transparência (ex.: bg-primary/20).
+ */
+
+:root {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --radius-sm: 10px;
+  --radius:    14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+
+  --ease-out:    cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration:    180ms;
+
+  --nav-height: 68px;
+
+  /* Claro */
+  --bg:          248 250 252;
+  --surface:     255 255 255;
+  --surface-2:   241 245 249;
+  --border:      226 232 240;
+  --fg:          15 23 42;
+  --muted:       71 85 105;
+  --subtle:      100 116 139;
+
+  --primary:         37 99 235;
+  --primary-hover:   29 78 216;
+  --primary-fg:      255 255 255;
+  --primary-soft:    219 234 254;
+  --primary-soft-fg: 30 64 175;
+
+  --success:         21 128 61;
+  --success-hover:   22 101 52;
+  --success-fg:      255 255 255;
+  --success-soft:    220 252 231;
+  --success-soft-fg: 22 101 52;
+
+  --warning:         180 83 9;
+  --warning-soft:    254 243 199;
+  --warning-soft-fg: 146 64 14;
+
+  --danger:          220 38 38;
+  --danger-hover:    185 28 28;
+  --danger-fg:       255 255 255;
+  --danger-soft:     254 226 226;
+  --danger-soft-fg:  153 27 27;
+
+  --ring:    37 99 235;
+  --overlay: 15 23 42;
+
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.05);
+  --shadow-md: 0 4px 16px rgb(15 23 42 / 0.08);
+  --shadow-lg: 0 16px 48px rgb(15 23 42 / 0.18);
+
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --bg:          2 6 23;
+  --surface:     15 23 42;
+  --surface-2:   30 41 59;
+  --border:      51 65 85;
+  --fg:          241 245 249;
+  --muted:       203 213 225;
+  --subtle:      148 163 184;
+
+  --primary:         96 165 250;
+  --primary-hover:   147 197 253;
+  --primary-fg:      2 6 23;
+  --primary-soft:    23 37 84;
+  --primary-soft-fg: 191 219 254;
+
+  --success:         74 222 128;
+  --success-hover:   134 239 172;
+  --success-fg:      2 6 23;
+  --success-soft:    5 46 22;
+  --success-soft-fg: 187 247 208;
+
+  --warning:         251 191 36;
+  --warning-soft:    69 26 3;
+  --warning-soft-fg: 253 230 138;
+
+  --danger:          248 113 113;
+  --danger-hover:    252 165 165;
+  --danger-fg:       2 6 23;
+  --danger-soft:     69 10 10;
+  --danger-soft-fg:  254 202 202;
+
+  --ring:    96 165 250;
+  --overlay: 0 0 0;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-md: 0 4px 16px rgb(0 0 0 / 0.45);
+  --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.6);
+
+  color-scheme: dark;
+}

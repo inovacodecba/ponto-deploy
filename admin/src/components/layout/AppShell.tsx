@@ -1,33 +1,197 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
+import { motion } from 'framer-motion'
+import { clsx } from 'clsx'
+import { ClipboardCheck, FileBarChart, LayoutDashboard, LogOut, MapPin, Moon, Sun, Users, type LucideIcon } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import Sidebar from './Sidebar'
+import { useTheme } from '@/lib/theme'
+import { pageVariants, softSpring } from '@/lib/motion'
+import { IconButton, useConfirm } from '@/components/ui'
+
+export const PENDING_CHANGED = 'pc:pending-adjustments-changed'
+
+interface NavItem { href: string; label: string; icon: LucideIcon }
+
+const NAV: NavItem[] = [
+  { href: '/dashboard',   label: 'Painel',     icon: LayoutDashboard },
+  { href: '/adjustments', label: 'Ajustes',    icon: ClipboardCheck },
+  { href: '/employees',   label: 'Equipe',     icon: Users },
+  { href: '/locations',   label: 'Locais',     icon: MapPin },
+  { href: '/reports',     label: 'Relatórios', icon: FileBarChart },
+]
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
-  const router  = useRouter()
-  const [ready, setReady] = useState(false)
+  const router   = useRouter()
+  const pathname = usePathname()
+  const [ready, setReady]     = useState(false)
+  const [pending, setPending] = useState(0)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!session) router.replace('/auth')
       else setReady(true)
     })
-  }, [])
+  }, [router])
+
+  // Contador de ajustes pendentes no menu; atualiza ao trocar de tela ou ao revisar um ajuste
+  useEffect(() => {
+    if (!ready) return
+    const refresh = () =>
+      supabase
+        .from('time_adjustments')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'pending')
+        .then(({ count }) => setPending(count ?? 0))
+    refresh()
+    window.addEventListener(PENDING_CHANGED, refresh)
+    return () => window.removeEventListener(PENDING_CHANGED, refresh)
+  }, [ready, pathname])
 
   if (!ready) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full animate-spin" />
+      <div role="status" aria-label="Carregando" className="flex min-h-dvh items-center justify-center">
+        <span className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     )
   }
 
   return (
-    <div className="flex min-h-screen">
-      <Sidebar />
-      <main className="flex-1 overflow-auto">{children}</main>
+    <div className="min-h-dvh md:flex">
+      <Sidebar pathname={pathname} pending={pending} />
+      <div className="min-w-0 flex-1">
+        <MobileTopBar />
+        <main className="mx-auto w-full max-w-6xl px-4 pb-[calc(var(--nav-height)+24px+env(safe-area-inset-bottom))] pt-4 sm:px-6 md:px-8 md:pb-10 md:pt-8">
+          <motion.div key={pathname} variants={pageVariants} initial="initial" animate="animate">
+            {children}
+          </motion.div>
+        </main>
+      </div>
+      <BottomNav pathname={pathname} pending={pending} />
     </div>
+  )
+}
+
+function useSignOut() {
+  const router  = useRouter()
+  const confirm = useConfirm()
+  return async () => {
+    const ok = await confirm({ title: 'Sair do painel?', confirmLabel: 'Sair', tone: 'primary' })
+    if (!ok) return
+    await supabase.auth.signOut()
+    router.replace('/auth')
+  }
+}
+
+function ThemeToggle() {
+  const { theme, toggle } = useTheme()
+  return <IconButton icon={theme === 'dark' ? Sun : Moon} label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'} onClick={toggle} />
+}
+
+function Logo() {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="inline-flex h-9 w-9 items-center justify-center rounded-sm bg-primary text-sm font-extrabold text-primary-fg" aria-hidden>P</span>
+      <span className="font-bold text-fg">Ponto Code</span>
+    </div>
+  )
+}
+
+const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + '/')
+
+function Sidebar({ pathname, pending }: { pathname: string; pending: number }) {
+  const signOut = useSignOut()
+  return (
+    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r bg-surface md:flex">
+      <div className="flex h-16 items-center border-b px-5"><Logo /></div>
+      <nav aria-label="Menu principal" className="flex-1 space-y-1 p-3">
+        {NAV.map(item => {
+          const active = isActive(pathname, item.href)
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? 'page' : undefined}
+              className={clsx(
+                'relative flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors',
+                active ? 'text-primary-soft-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
+              )}
+            >
+              {active && <motion.span layoutId="sidebar-active" transition={softSpring} className="absolute inset-0 rounded-sm bg-primary-soft" />}
+              <item.icon className="relative h-5 w-5" aria-hidden />
+              <span className="relative flex-1">{item.label}</span>
+              {item.href === '/adjustments' && pending > 0 && (
+                <span className="relative rounded-full bg-warning-soft px-2 text-xs font-bold tabular-nums text-warning-soft-fg" aria-label={`${pending} pendentes`}>
+                  {pending}
+                </span>
+              )}
+            </Link>
+          )
+        })}
+      </nav>
+      <div className="flex items-center gap-1 border-t p-3">
+        <button
+          type="button"
+          onClick={signOut}
+          className="flex h-11 flex-1 items-center gap-3 rounded-sm px-3 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+        >
+          <LogOut className="h-5 w-5" aria-hidden />Sair
+        </button>
+        <ThemeToggle />
+      </div>
+    </aside>
+  )
+}
+
+function MobileTopBar() {
+  const signOut = useSignOut()
+  return (
+    <header className="sticky top-0 z-nav flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b bg-surface/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
+      <Logo />
+      <div className="-mr-2 flex items-center">
+        <ThemeToggle />
+        <IconButton icon={LogOut} label="Sair" onClick={signOut} />
+      </div>
+    </header>
+  )
+}
+
+function BottomNav({ pathname, pending }: { pathname: string; pending: number }) {
+  return (
+    <nav
+      aria-label="Menu principal"
+      className="fixed inset-x-0 bottom-0 z-nav border-t bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+    >
+      <ul className="grid h-nav grid-cols-5">
+        {NAV.map(item => {
+          const active = isActive(pathname, item.href)
+          return (
+            <li key={item.href} className="relative">
+              <Link
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={clsx(
+                  'flex h-full flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors active:scale-[0.96] motion-reduce:active:scale-100',
+                  active ? 'text-primary' : 'text-subtle',
+                )}
+              >
+                {active && <motion.span layoutId="bottom-active" transition={softSpring} className="absolute top-0 h-[3px] w-10 rounded-b-full bg-primary" />}
+                <span className="relative">
+                  <item.icon className="h-6 w-6" aria-hidden />
+                  {item.href === '/adjustments' && pending > 0 && (
+                    <span className="absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full bg-danger px-1 text-center text-[10px] font-bold leading-[18px] text-danger-fg" aria-label={`${pending} pendentes`}>
+                      {pending > 99 ? '99+' : pending}
+                    </span>
+                  )}
+                </span>
+                {item.label}
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
   )
 }

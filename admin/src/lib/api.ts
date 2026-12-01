@@ -23,8 +23,9 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     },
   })
 
-  const json = await res.json()
-  if (!res.ok) throw new Error(json.error ?? `Erro ${res.status}`)
+  const json = await res.json().catch(() => null)
+  if (!res.ok) throw new Error(json?.error ?? `Erro ${res.status} ao falar com o servidor`)
+  if (json === null) throw new Error('Resposta inválida do servidor')
   return json as T
 }
 
