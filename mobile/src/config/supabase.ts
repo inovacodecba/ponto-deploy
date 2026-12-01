@@ -1,8 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
 import * as SecureStore from 'expo-secure-store'
+import Constants from 'expo-constants'
 
-const SUPABASE_URL  = 'https://geonanqsxakngdfdnxer.supabase.co'
-const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdlb25hbnFzeGFrbmdkZmRueGVyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMDIxODIsImV4cCI6MjExMTY3ODE4Mn0.bnPa855-ixfSw9WHvid0rUYCaupPIogbSDiM2xZv06I'
+const SUPABASE_URL  = Constants.expoConfig?.extra?.supabaseUrl  as string
+const SUPABASE_ANON = Constants.expoConfig?.extra?.supabaseAnon as string
 
 // Adapter para armazenar o token JWT de forma segura no dispositivo
 const ExpoSecureStoreAdapter = {

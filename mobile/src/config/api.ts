@@ -1,9 +1,7 @@
 import { supabase } from './supabase'
+import Constants from 'expo-constants'
 
-// Troque pela URL do Vercel após o deploy
-export const API_URL = __DEV__
-  ? 'http://localhost:3000'
-  : 'https://ponto-backend.vercel.app'
+export const API_URL: string = Constants.expoConfig?.extra?.apiUrl ?? 'http://localhost:3000'
 
 export async function apiFetch<T>(
   path: string,
