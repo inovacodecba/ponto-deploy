@@ -48,9 +48,9 @@ router.post('/admin-login', async (req: Request, res: Response) => {
     return res.status(500).json({ error: 'Erro ao gerar token: ' + linkErr?.message })
   }
 
-  // 4. Verificar o token server-side (usando service role) → retorna sessão
+  // 4. Verificar o token server-side → retorna sessão completa
   const { data: sessionData, error: sessionErr } =
-    await (supabase.auth as any).verifyOtp({
+    await supabase.auth.verifyOtp({
       token_hash: linkData.properties.hashed_token,
       type: 'magiclink',
     })
