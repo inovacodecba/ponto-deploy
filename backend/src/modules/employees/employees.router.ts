@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express'
 import { z } from 'zod'
 import { requireAuth, requireRole } from '../../shared/middleware/auth'
 import { supabase } from '../../config/supabase'
+import { panelUrl } from '../../shared/middleware/platform'
 
 const router = Router()
 
@@ -51,6 +52,7 @@ router.post('/', requireAuth, requireRole('admin'), async (req: Request, res: Re
   // 1. Cria o usuário no Supabase Auth e envia convite por e-mail
   const { data: authUser, error: authErr } = await supabase.auth.admin.inviteUserByEmail(email, {
     data: { name: employeeData.name },
+    redirectTo: `${panelUrl(req)}/auth/callback`,
   })
 
   if (authErr || !authUser.user) {

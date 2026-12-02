@@ -5,11 +5,13 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { clsx } from 'clsx'
-import { ClipboardCheck, FileBarChart, LayoutDashboard, LogOut, MapPin, Moon, Sun, Users, type LucideIcon } from 'lucide-react'
+import { Building2, ClipboardCheck, FileBarChart, LayoutDashboard, LogOut, MapPin, Moon, ShieldAlert, Sun, Users, type LucideIcon } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { apiFetch } from '@/lib/api'
 import { useTheme } from '@/lib/theme'
 import { pageVariants, softSpring } from '@/lib/motion'
-import { IconButton, useConfirm } from '@/components/ui'
+import { Button, IconButton, useConfirm } from '@/components/ui'
+import { AuthCard } from './AuthCard'
 
 export const PENDING_CHANGED = 'pc:pending-adjustments-changed'
 
@@ -26,13 +28,21 @@ const NAV: NavItem[] = [
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const router   = useRouter()
   const pathname = usePathname()
-  const [ready, setReady]     = useState(false)
-  const [pending, setPending] = useState(0)
+  const [access, setAccess]     = useState<'loading' | 'ok' | 'denied'>('loading')
+  const [platform, setPlatform] = useState(false)
+  const [pending, setPending]   = useState(0)
+  const ready = access === 'ok'
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!session) router.replace('/auth')
-      else setReady(true)
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!session) { router.replace('/auth'); return }
+      const [me, plat] = await Promise.all([
+        supabase.from('employees').select('role').eq('id', session.user.id).maybeSingle(),
+        apiFetch<{ isPlatformAdmin: boolean }>('/api/platform/me').catch(() => ({ isPlatformAdmin: false })),
+      ])
+      const role = me.data?.role
+      setPlatform(plat.isPlatformAdmin)
+      setAccess(role === 'admin' || role === 'manager' || plat.isPlatformAdmin ? 'ok' : 'denied')
     })
   }, [router])
 
@@ -50,6 +60,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener(PENDING_CHANGED, refresh)
   }, [ready, pathname])
 
+  if (access === 'denied') return <NoAccess />
+
   if (!ready) {
     return (
       <div role="status" aria-label="Carregando" className="flex min-h-dvh items-center justify-center">
@@ -60,9 +72,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh md:flex">
-      <Sidebar pathname={pathname} pending={pending} />
+      <Sidebar pathname={pathname} pending={pending} platform={platform} />
       <div className="min-w-0 flex-1">
-        <MobileTopBar />
+        <MobileTopBar platform={platform} pathname={pathname} />
         <main className="mx-auto w-full max-w-6xl px-4 pb-[calc(var(--nav-height)+24px+env(safe-area-inset-bottom))] pt-4 sm:px-6 md:px-8 md:pb-10 md:pt-8">
           <motion.div key={pathname} variants={pageVariants} initial="initial" animate="animate">
             {children}
@@ -71,6 +83,26 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       <BottomNav pathname={pathname} pending={pending} />
     </div>
+  )
+}
+
+function NoAccess() {
+  const router = useRouter()
+  return (
+    <AuthCard title="Painel só para gestores">
+      <div className="flex flex-col items-center text-center">
+        <ShieldAlert className="mb-3 h-10 w-10 text-warning" aria-hidden />
+        <p className="text-sm text-muted">Sua conta é de funcionário. Para bater ponto e ver seu histórico, use o app Ponto Code no celular.</p>
+        <Button
+          variant="secondary"
+          block
+          className="mt-5"
+          onClick={async () => { await supabase.auth.signOut(); router.replace('/auth') }}
+        >
+          Sair
+        </Button>
+      </div>
+    </AuthCard>
   )
 }
 
@@ -101,7 +133,7 @@ function Logo() {
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + '/')
 
-function Sidebar({ pathname, pending }: { pathname: string; pending: number }) {
+function Sidebar({ pathname, pending, platform }: { pathname: string; pending: number; platform: boolean }) {
   const signOut = useSignOut()
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r bg-surface md:flex">
@@ -130,6 +162,23 @@ function Sidebar({ pathname, pending }: { pathname: string; pending: number }) {
             </Link>
           )
         })}
+        {platform && (
+          <>
+            <p className="px-3 pb-1 pt-5 text-xs font-semibold uppercase tracking-wide text-subtle">Plataforma</p>
+            <Link
+              href="/companies"
+              aria-current={isActive(pathname, '/companies') ? 'page' : undefined}
+              className={clsx(
+                'relative flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors',
+                isActive(pathname, '/companies') ? 'text-primary-soft-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
+              )}
+            >
+              {isActive(pathname, '/companies') && <motion.span layoutId="sidebar-active" transition={softSpring} className="absolute inset-0 rounded-sm bg-primary-soft" />}
+              <Building2 className="relative h-5 w-5" aria-hidden />
+              <span className="relative">Empresas</span>
+            </Link>
+          </>
+        )}
       </nav>
       <div className="flex items-center gap-1 border-t p-3">
         <button
@@ -145,12 +194,26 @@ function Sidebar({ pathname, pending }: { pathname: string; pending: number }) {
   )
 }
 
-function MobileTopBar() {
+function MobileTopBar({ platform, pathname }: { platform: boolean; pathname: string }) {
   const signOut = useSignOut()
   return (
     <header className="sticky top-0 z-nav flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b bg-surface/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
       <Logo />
       <div className="-mr-2 flex items-center">
+        {platform && (
+          <Link
+            href="/companies"
+            aria-label="Empresas"
+            title="Empresas"
+            aria-current={isActive(pathname, '/companies') ? 'page' : undefined}
+            className={clsx(
+              'inline-flex h-11 w-11 items-center justify-center rounded-sm transition-colors',
+              isActive(pathname, '/companies') ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
+            )}
+          >
+            <Building2 className="h-5 w-5" aria-hidden />
+          </Link>
+        )}
         <ThemeToggle />
         <IconButton icon={LogOut} label="Sair" onClick={signOut} />
       </div>

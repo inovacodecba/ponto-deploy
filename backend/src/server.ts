@@ -9,6 +9,7 @@ import locationsRouter   from './modules/locations/locations.router'
 import employeesRouter   from './modules/employees/employees.router'
 import reportsRouter     from './modules/reports/reports.router'
 import pdfRouter         from './modules/reports/pdf.router'
+import platformRouter    from './modules/platform/platform.router'
 
 const app  = express()
 const PORT = process.env.PORT ?? 3000
@@ -60,6 +61,7 @@ const punchLimiter = rateLimit({
 
 app.get('/health', (_req, res) => res.json({ status: 'ok', ts: new Date().toISOString() }))
 
+app.use('/api/platform',     platformRouter)
 app.use('/api/time-records', timeRecordsRouter)
 app.use('/api/time-records/punch', punchLimiter)
 app.use('/api/locations',    locationsRouter)
