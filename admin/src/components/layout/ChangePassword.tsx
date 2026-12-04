@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { Button, Dialog, Field, useToast } from '@/components/ui'
 import { Alert, PasswordInput } from './AuthCard'
 
-/** forced: troca obrigatória no primeiro acesso com senha provisória (não dá para fechar). */
+/** forced: troca obrigatória no primeiro acesso com senha provisória (pode fechar e trocar depois). */
 export function ChangePasswordDialog({ open, onClose, forced = false }: { open: boolean; onClose: () => void; forced?: boolean }) {
   const [current, setCurrent] = useState('')
   const [next, setNext]       = useState('')
@@ -46,13 +46,13 @@ export function ChangePasswordDialog({ open, onClose, forced = false }: { open: 
   return (
     <Dialog
       open={open}
-      onClose={forced ? () => {} : onClose}
+      onClose={onClose}
       size="sm"
       title={forced ? 'Crie sua senha' : 'Trocar senha'}
-      description={forced ? 'Você entrou com uma senha provisória. Crie uma senha que só você saiba para continuar.' : 'Escolha uma senha que só você saiba.'}
+      description={forced ? 'Você entrou com uma senha provisória. Recomendamos criar uma senha que só você saiba.' : 'Escolha uma senha que só você saiba.'}
       footer={
         <>
-          {!forced && <Button variant="secondary" onClick={onClose}>Cancelar</Button>}
+          <Button variant="secondary" onClick={onClose}>{forced ? "Agora não" : "Cancelar"}</Button>
           <Button type="submit" form="change-password" loading={saving}>Salvar nova senha</Button>
         </>
       }
