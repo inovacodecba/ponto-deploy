@@ -173,22 +173,22 @@ function SideLink({ href, label, icon: Icon, active, badge }: { href: string; la
       aria-current={active ? 'page' : undefined}
       className={clsx(
         'group relative flex h-12 items-center gap-3 pl-4 pr-4 text-sm font-semibold transition-colors',
-        active ? 'text-primary' : 'text-primary-fg/75 hover:text-primary-fg',
+        active ? 'text-primary' : 'text-white/75 hover:text-white',
       )}
     >
       {active ? (
         // "aba" que encaixa o item ativo no conteúdo, com cantos curvos invertidos
-        <motion.span layoutId="sidebar-active" transition={softSpring} className="absolute inset-y-0 left-0 -right-px rounded-l-[22px] bg-bg">
+        <motion.span layoutId="sidebar-active" transition={softSpring} className="absolute inset-y-0 left-0 right-0 rounded-l-[22px] bg-bg">
           <span aria-hidden className="absolute -top-5 right-0 h-5 w-5 bg-[radial-gradient(circle_at_0_0,transparent_19.5px,rgb(var(--bg))_20px)]" />
           <span aria-hidden className="absolute -bottom-5 right-0 h-5 w-5 bg-[radial-gradient(circle_at_0_100%,transparent_19.5px,rgb(var(--bg))_20px)]" />
         </motion.span>
       ) : (
-        <span aria-hidden className="absolute inset-y-1 left-0 right-3 rounded-[18px] bg-primary-fg/0 transition-colors group-hover:bg-primary-fg/10" />
+        <span aria-hidden className="absolute inset-y-1 left-0 right-3 rounded-[18px] bg-white/0 transition-colors group-hover:bg-white/10" />
       )}
       <Icon className="relative h-5 w-5 transition-transform group-hover:scale-110" aria-hidden />
       <span className="relative flex-1">{label}</span>
       {!!badge && (
-        <span className={clsx('relative rounded-full px-2 text-xs font-bold tabular-nums', active ? 'bg-warning-soft text-warning-soft-fg' : 'bg-primary-fg text-primary')} aria-label={`${badge} pendentes`}>
+        <span className={clsx('relative rounded-full px-2 text-xs font-bold tabular-nums', active ? 'bg-warning-soft text-warning-soft-fg' : 'bg-white text-[rgb(var(--sidebar))]')} aria-label={`${badge} pendentes`}>
           {badge}
         </span>
       )}
@@ -204,24 +204,24 @@ function Sidebar({ pathname, pending, platform, multiCompany }: { pathname: stri
     { href: '/settings', label: 'App do funcionário', icon: Smartphone },
   ]
   return (
-    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-primary text-primary-fg md:flex">
+    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[rgb(var(--sidebar))] text-white md:flex">
       <div className="flex h-20 items-center gap-2.5 px-6">
-        <span className="inline-flex h-9 w-9 items-center justify-center rounded-[12px] bg-primary-fg text-sm font-extrabold text-primary" aria-hidden>P</span>
+        <span className="inline-flex h-9 w-9 items-center justify-center rounded-[12px] bg-white text-sm font-extrabold text-[rgb(var(--sidebar))]" aria-hidden>P</span>
         <span className="text-lg font-bold">Ponto Code</span>
       </div>
-      {multiCompany && <div className="px-4 pb-3"><CompanySwitcher /></div>}
-      <nav aria-label="Menu principal" className="flex-1 space-y-1 overflow-y-auto py-6 pl-4">
+      {multiCompany && <div className="px-4 pb-3 [&_button]:border-white/20 [&_button]:bg-white/10 [&_button:hover]:bg-white/20 [&_.text-fg]:text-white [&_.text-subtle]:text-white/70 [&_.text-primary]:text-white"><CompanySwitcher /></div>}
+      <nav aria-label="Menu principal" className="flex-1 space-y-1 overflow-y-auto overflow-x-hidden py-6 pl-4">
         {items.map(item => (
           <SideLink key={item.href} {...item} active={isActive(pathname, item.href)} badge={item.href === '/adjustments' ? pending : undefined} />
         ))}
         {platform && (
           <>
-            <p className="px-4 pb-1 pt-5 text-xs font-semibold uppercase tracking-wide text-primary-fg/60">Plataforma</p>
+            <p className="px-4 pb-1 pt-5 text-xs font-semibold uppercase tracking-wide text-white/60">Plataforma</p>
             <SideLink href="/companies" label="Empresas" icon={Building2} active={isActive(pathname, '/companies')} />
           </>
         )}
       </nav>
-      <div className="flex items-center gap-1 p-4 [&_button]:text-primary-fg/80 [&_button:hover]:bg-primary-fg/10 [&_button:hover]:text-primary-fg">
+      <div className="flex items-center gap-1 p-4 [&_button]:text-white/80 [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
         <button
           type="button"
           onClick={signOut}
