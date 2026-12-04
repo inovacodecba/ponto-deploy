@@ -11,7 +11,7 @@ import { formatTime, plural, todayLabel } from '@/lib/format'
 import { useEnterOnce } from '@/lib/motion'
 import type { TimeRecord } from '@/types'
 import {
-  Avatar, Badge, Button, Card, Chip, ChipRow, EmptyState, IconButton, ListSkeleton, PageHeader,
+  Avatar, Badge, Button, Card, Chip, ChipRow, EmptyState, IconButton, ListSkeleton, PunchIllustration,
   SearchInput, ViewOptions, buttonClasses, type Tone,
 } from '@/components/ui'
 
@@ -38,6 +38,7 @@ export default function DashboardPage() {
   const [refreshing, setRefreshing] = useState(false)
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
   const [pending, setPending]       = useState(0)
+  const [teamSize, setTeamSize]     = useState<number | null>(null)
   const [query, setQuery]           = useState('')
   const [filter, setFilter]         = useState<Filter>('all')
   const [firstName, setFirstName] = useState('')
@@ -58,7 +59,7 @@ export default function DashboardPage() {
     setRefreshing(true)
     try {
       const start = new Date(); start.setHours(0, 0, 0, 0)
-      const [rec, adj] = await Promise.all([
+      const [rec, adj, just, team] = await Promise.all([
         supabase
           .from('time_records')
           .select('*, employees(name, department), locations(name)')
@@ -66,10 +67,13 @@ export default function DashboardPage() {
           .order('recorded_at', { ascending: false })
           .limit(300),
         supabase.from('time_adjustments').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+        supabase.from('justifications').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+        supabase.from('employees').select('id', { count: 'exact', head: true }).eq('is_active', true).eq('tracks_time', true).eq('company_id', (await supabase.rpc('my_company_id')).data),
       ])
       if (rec.error) throw rec.error
       setRecords(rec.data as TimeRecord[])
-      setPending(adj.count ?? 0)
+      setPending((adj.count ?? 0) + (just.count ?? 0))
+      setTeamSize(team.count ?? null)
       setError(false)
       setLastUpdate(new Date())
     } catch {
@@ -117,34 +121,37 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader
-        title={firstName ? `${greeting}, ${firstName}` : 'Painel do dia'}
-        subtitle={todayLabel()}
-        actions={
-          <IconButton
-            icon={RefreshCw}
-            label="Atualizar agora"
-            variant="secondary"
-            onClick={load}
-            disabled={refreshing}
-            iconClassName={refreshing ? 'animate-spin' : undefined}
-          />
-        }
-      />
-
-      {pending > 0 && (
-        <div className="mb-4 flex flex-col gap-3 rounded-md border border-warning/30 bg-warning-soft p-4 sm:flex-row sm:items-center">
-          <div className="flex flex-1 items-center gap-3">
-            <AlertTriangle className="h-5 w-5 shrink-0 text-warning" aria-hidden />
-            <p className="text-sm font-medium text-warning-soft-fg">
-              {plural(pending, 'ajuste aguardando', 'ajustes aguardando')} sua análise
-            </p>
+      <motion.section
+        initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.2, 0.8, 0.2, 1] } }}
+        className="relative mb-4 overflow-hidden rounded-xl border bg-surface p-5 shadow-sm sm:mb-6 sm:p-7"
+        aria-labelledby="hello-title"
+      >
+        <div className="relative z-[1] max-w-[64%] sm:max-w-[58%]">
+          <p className="text-sm font-medium text-muted">{todayLabel()}</p>
+          <h1 id="hello-title" className="mt-1 text-2xl font-bold tracking-tight text-fg sm:text-3xl">{firstName ? `${greeting}, ${firstName}!` : 'Painel do dia'}</h1>
+          <p className="mt-2 text-sm text-muted sm:text-base">
+            {!records ? 'Carregando o resumo do dia…' : (
+              <>
+                <strong className="text-fg">{stats.present}{teamSize ? ` de ${teamSize}` : ''}</strong> {stats.present === 1 ? 'pessoa presente' : 'pessoas presentes'} agora
+                {pending > 0 && <> · <strong className="text-fg">{plural(pending, 'pedido', 'pedidos')}</strong> esperando sua análise</>}
+                {stats.suspicious > 0 && <> · <strong className="text-warning-soft-fg">{plural(stats.suspicious, 'batida suspeita', 'batidas suspeitas')}</strong></>}
+                {pending === 0 && stats.suspicious === 0 && <>. Tudo em ordem por aqui.</>}
+              </>
+            )}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {pending > 0 && (
+              <Link href="/adjustments" className={buttonClasses('primary', 'sm')}>
+                Revisar pedidos <ArrowRight className="h-4 w-4" aria-hidden />
+              </Link>
+            )}
+            <Button variant="secondary" size="sm" icon={RefreshCw} onClick={load} disabled={refreshing} className={refreshing ? '[&>svg]:animate-spin' : undefined}>
+              Atualizar
+            </Button>
           </div>
-          <Link href="/adjustments" className={buttonClasses('primary', 'md', 'w-full sm:w-auto')}>
-            Revisar ajustes <ArrowRight className="h-4 w-4" aria-hidden />
-          </Link>
         </div>
-      )}
+        <PunchIllustration className="pointer-events-none absolute -bottom-4 -right-6 w-[46%] max-w-[300px] sm:-bottom-6 sm:right-2" />
+      </motion.section>
 
       {view.summary && (
         <div className="mb-4 grid grid-cols-3 gap-2 sm:mb-6 sm:gap-4">

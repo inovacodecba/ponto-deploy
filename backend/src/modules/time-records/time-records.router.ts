@@ -51,8 +51,8 @@ router.post('/punch', requireAuth, async (req: Request, res: Response) => {
 
 // GET /time-records/today — batidas do funcionário hoje
 router.get('/today', requireAuth, async (req: Request, res: Response) => {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  // Início do dia no horário de Brasília (o servidor roda em UTC)
+  const today = new Date(`${new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })}T00:00:00-03:00`)
 
   const { data, error } = await supabase
     .from('time_records')
@@ -66,7 +66,16 @@ router.get('/today', requireAuth, async (req: Request, res: Response) => {
     return
   }
 
-  res.json({ records: data })
+  const { data: link } = await supabase
+    .from('employee_schedules')
+    .select('work_schedules(name, entry_time, exit_time, break_start, break_end, expected_hours, work_days)')
+    .eq('employee_id', req.self.id)
+    .is('ends_at', null)
+    .order('starts_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  res.json({ records: data, schedule: (link as { work_schedules?: unknown } | null)?.work_schedules ?? null })
 })
 
 // GET /time-records/history?month=2026-12 — histórico mensal

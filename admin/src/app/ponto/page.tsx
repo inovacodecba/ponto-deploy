@@ -8,7 +8,7 @@ import { supabase } from '@/lib/supabase'
 import { apiFetch } from '@/lib/api'
 import { formatTime, monthKey, monthLabel, todayLabel } from '@/lib/format'
 import { spring } from '@/lib/motion'
-import { Badge, Button, Card, Dialog, Field, IconButton, Input, Select, Textarea, useToast } from '@/components/ui'
+import { Badge, Button, Card, Dialog, Field, IconButton, Input, PunchIllustration, Select, Textarea, useToast } from '@/components/ui'
 import { FileText, Paperclip } from 'lucide-react'
 import { JUST_STATUS, JUSTIFICATIONS_BUCKET, KIND_LABEL, formatDay, type Justification, type JustificationKind } from '@/lib/justifications'
 import { Alert, AuthCard, PasswordInput } from '@/components/layout/AuthCard'
@@ -96,11 +96,13 @@ function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () 
   const [result, setResult]     = useState<PunchResult | null>(null)
   const [monthVersion, setMonthVersion] = useState(0)
   const [pwOpen, setPwOpen] = useState(false)
+  const [schedule, setSchedule] = useState<DaySchedule | null>(null)
 
   const loadToday = useCallback(async () => {
     try {
-      const data = await apiFetch<{ records: TodayRecord[] }>('/api/time-records/today')
+      const data = await apiFetch<{ records: TodayRecord[]; schedule: DaySchedule | null }>('/api/time-records/today')
       setRecords(data.records)
+      setSchedule(data.schedule)
     } catch {
       setRecords([])
     }
@@ -146,11 +148,8 @@ function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () 
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-8 pt-[calc(1rem+env(safe-area-inset-top))]">
-      <header className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-fg">{firstName ? `${greeting}, ${firstName}` : greeting}</h1>
-          <p className="mt-1 text-sm text-muted">{todayLabel()}</p>
-        </div>
+      <header className="flex items-center justify-between gap-3">
+        <p className="text-sm font-medium text-muted">{todayLabel()}</p>
         <div className="-mr-2 flex">
           <IconButton icon={KeyRound} label="Trocar senha" onClick={() => setPwOpen(true)} />
           <IconButton icon={LogOut} label="Sair" onClick={onSignOut} />
@@ -159,13 +158,15 @@ function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () 
       <ChangePasswordDialog open={pwOpen} onClose={() => setPwOpen(false)} />
       <ForcePasswordChange />
 
+      <HeroCard title={firstName ? `${greeting}, ${firstName}!` : `${greeting}!`} records={records} schedule={schedule} />
+
       <button
         type="button"
         onClick={() => { setResult(null); setScanning(true) }}
         disabled={sending}
-        className="mt-8 flex aspect-square w-full flex-col items-center justify-center gap-4 rounded-xl bg-primary text-primary-fg shadow-lg transition-transform active:scale-[0.98] disabled:opacity-70 motion-reduce:active:scale-100"
+        className="mt-4 flex h-44 w-full flex-col items-center justify-center gap-3 rounded-xl bg-primary text-primary-fg shadow-lg transition-transform active:scale-[0.98] disabled:opacity-70 motion-reduce:active:scale-100"
       >
-        {sending ? <Loader2 className="h-16 w-16 animate-spin" aria-hidden /> : <QrCode className="h-20 w-20" aria-hidden />}
+        {sending ? <Loader2 className="h-16 w-16 animate-spin" aria-hidden /> : <QrCode className="h-14 w-14" aria-hidden />}
         <span className="text-2xl font-bold">{sending ? 'Registrando…' : 'Bater ponto'}</span>
         <span className="text-sm opacity-90">Aponte a câmera para o QR Code do local</span>
       </button>
@@ -198,6 +199,89 @@ function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () 
       {scanning && <Scanner onResult={onScanned} onClose={() => setScanning(false)} />}
       <ResultSheet result={result} onClose={() => setResult(null)} />
     </main>
+  )
+}
+
+/* ---------------- Cartão de boas-vindas ---------------- */
+
+interface DaySchedule { name: string; entry_time: string | null; exit_time: string | null; expected_hours: number; work_days: number[] }
+
+const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() }
+const isoMinutes = (iso: string) => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes() }
+const tMinutes = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
+const dur = (min: number) => `${Math.floor(min / 60)}h${String(Math.round(min % 60)).padStart(2, '0')}`
+
+/** Minutos trabalhados hoje: entrada→saída (e volta do intervalo→intervalo); período aberto conta até agora. */
+function workedToday(records: TodayRecord[]) {
+  let total = 0, open: number | null = null
+  for (const r of [...records].sort((a, b) => a.recorded_at.localeCompare(b.recorded_at))) {
+    const t = new Date(r.recorded_at).getTime()
+    if ((r.punch_type === 'entry' || r.punch_type === 'break_end' || r.punch_type === 'auto') && open === null) open = t
+    else if (open !== null) { total += (t - open) / 60000; open = null }
+  }
+  if (open !== null) total += (Date.now() - open) / 60000
+  return { minutes: Math.max(0, total), working: open !== null }
+}
+
+function HeroCard({ title, records, schedule }: { title: string; records: TodayRecord[] | null; schedule: DaySchedule | null }) {
+  const [, tick] = useState(0)
+  useEffect(() => { const t = setInterval(() => tick(x => x + 1), 60000); return () => clearInterval(t) }, [])
+
+  const list = records ?? []
+  const { minutes, working } = workedToday(list)
+  const weekday = ((new Date().getDay() + 6) % 7) + 1
+  const workday = !schedule || (schedule.work_days ?? [1, 2, 3, 4, 5]).includes(weekday)
+  const expected = schedule && workday ? Math.round(schedule.expected_hours * 60) : null
+  const remaining = expected !== null ? Math.max(0, expected - minutes) : null
+
+  // Mensagem principal
+  let message = 'Bata o ponto quando chegar ao local de trabalho.'
+  if (!workday) message = 'Hoje é sua folga. Se estiver trabalhando, as horas contam como extra.'
+  else if (list.length === 0 && schedule?.entry_time) message = `Sua entrada está prevista para ${schedule.entry_time.slice(0, 5)}.`
+  else if (list.length > 0 && working) message = remaining !== null && remaining > 0 ? `Faltam ${dur(remaining)} para completar o dia.` : 'Bom trabalho! Seu dia já está completo.'
+  else if (list.length > 0) message = 'Ponto fechado por agora. Bom descanso!'
+
+  // Chegou/saiu fora da tolerância (5 min) em relação à jornada
+  let notice: { text: string; kind: 'late' | 'early_leave' | 'other'; reason: string } | null = null
+  if (schedule?.entry_time && list.length > 0) {
+    const first = [...list].sort((a, b) => a.recorded_at.localeCompare(b.recorded_at))[0]
+    const dev = isoMinutes(first.recorded_at) - tMinutes(schedule.entry_time)
+    if (dev > 5) notice = { text: `Você chegou ${dur(dev)} depois do horário hoje.`, kind: 'late', reason: '' }
+    else if (dev < -5) notice = { text: `Você chegou ${dur(-dev)} mais cedo hoje.`, kind: 'other', reason: 'Cheguei mais cedo porque ' }
+  }
+  if (schedule?.exit_time && list.length > 1 && !working) {
+    const dev = isoMinutes(list[list.length - 1].recorded_at) - tMinutes(schedule.exit_time)
+    if (dev < -5) notice = { text: `Você saiu ${dur(-dev)} mais cedo hoje.`, kind: 'early_leave', reason: '' }
+    else if (dev > 5) notice = { text: `Você saiu ${dur(dev)} mais tarde hoje.`, kind: 'other', reason: 'Saí mais tarde porque ' }
+  }
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.2, 0.8, 0.2, 1] } }}
+      className="relative mt-3 overflow-hidden rounded-xl border bg-surface p-5 shadow-sm"
+      aria-labelledby="hello-title"
+    >
+      <div className="relative z-[1] max-w-[62%]">
+        <h1 id="hello-title" className="text-xl font-bold tracking-tight text-fg">{title}</h1>
+        <p className="mt-1.5 text-sm text-muted">{message}</p>
+        {list.length > 0 && workday && (
+          <p className="mt-3 text-sm text-fg">
+            Hoje: <strong className="tabular-nums">{dur(minutes)}</strong>
+            {expected !== null && <span className="text-muted"> de {dur(expected)}</span>}
+          </p>
+        )}
+        {notice && (
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('pc:open-justify', { detail: { kind: notice!.kind, reason: notice!.reason } }))}
+            className="mt-3 inline-flex min-h-[40px] items-center rounded-sm text-left text-sm font-semibold text-primary underline decoration-primary/40 underline-offset-4"
+          >
+            {notice.text} Justificar
+          </button>
+        )}
+      </div>
+      <PunchIllustration className="pointer-events-none absolute -bottom-3 -right-6 w-[52%] max-w-[210px]" />
+    </motion.section>
   )
 }
 
@@ -464,6 +548,16 @@ function JustifySection() {
   function reset() {
     setDate(localDate()); setKind('late'); setReason(''); setFile(null); setError('')
   }
+
+  // Aberto pelo aviso "chegou mais cedo/atrasado" do cartão de boas-vindas
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const d = (e as CustomEvent<{ kind: JustificationKind; reason: string }>).detail
+      reset(); setKind(d.kind); setReason(d.reason); setOpen(true)
+    }
+    window.addEventListener('pc:open-justify', onOpen)
+    return () => window.removeEventListener('pc:open-justify', onOpen)
+  }, [])
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
