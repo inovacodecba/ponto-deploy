@@ -33,7 +33,7 @@ export function AuthCard({ title, subtitle, children, leaving = false, onLeft }:
         </div>
         <motion.div variants={pageVariants} initial="initial" animate="animate" className="mt-8 max-w-md lg:mt-0">
           <p className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">Seja bem-vindo!</p>
-          <p className="mt-3 text-base opacity-90 lg:text-lg">Registro de ponto simples, seguro e dentro da lei — direto do celular.</p>
+          <p className="mt-3 text-base opacity-90 lg:text-lg">Seu ponto, direto do celular.</p>
         </motion.div>
         <PunchIllustration className="pointer-events-none absolute -bottom-2 right-0 hidden w-[58%] max-w-[420px] opacity-95 lg:block [&_.fill-primary]:fill-primary-fg [&_.fill-primary\/10]:fill-primary-fg/10" />
         <p className="hidden text-sm opacity-75 lg:block">© {new Date().getFullYear()} Ponto Code</p>
