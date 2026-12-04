@@ -1,6 +1,4 @@
 // Gera o PDF do espelho de ponto em HTML renderizado via Chromium (serverless-safe)
-import puppeteer from 'puppeteer-core'
-import chromium from '@sparticuz/chromium'
 
 interface MirrorData {
   employee: { name: string; cpf?: string; position?: string; department?: string }
@@ -14,6 +12,11 @@ interface MirrorData {
 export async function generateMirrorPdf(data: MirrorData): Promise<Buffer> {
   const html = buildHtml(data)
 
+  // Carregado só aqui: é pesado e não pode atrasar (nem derrubar) a inicialização do servidor
+  const [{ default: puppeteer }, { default: chromium }] = await Promise.all([
+    import('puppeteer-core'),
+    import('@sparticuz/chromium'),
+  ])
   const browser = await puppeteer.launch({
     args:            chromium.args,
     defaultViewport: chromium.defaultViewport,

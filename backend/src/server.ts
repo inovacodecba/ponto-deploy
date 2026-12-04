@@ -8,6 +8,7 @@ import timeRecordsRouter from './modules/time-records/time-records.router'
 import locationsRouter   from './modules/locations/locations.router'
 import employeesRouter   from './modules/employees/employees.router'
 import reportsRouter     from './modules/reports/reports.router'
+import { missingConfig } from './config/supabase'
 import pdfRouter         from './modules/reports/pdf.router'
 import platformRouter    from './modules/platform/platform.router'
 
@@ -59,7 +60,15 @@ const punchLimiter = rateLimit({
 // Rotas
 // ----------------------------------------------------------------
 
-app.get('/health', (_req, res) => res.json({ status: 'ok', ts: new Date().toISOString() }))
+const health = (_req: express.Request, res: express.Response) =>
+  res.json({ status: missingConfig.length ? 'misconfigured' : 'ok', missing: missingConfig, ts: new Date().toISOString() })
+app.get('/health', health)
+app.get('/api/health', health)
+
+app.use('/api', (_req, res, next) => {
+  if (!missingConfig.length) return next()
+  res.status(503).json({ error: `Servidor sem configuração: ${missingConfig.join(', ')}` })
+})
 
 app.use('/api/platform',     platformRouter)
 app.use('/api/time-records', timeRecordsRouter)
@@ -82,9 +91,12 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
 // Start
 // ----------------------------------------------------------------
 
-app.listen(PORT, () => {
-  console.log(`🚀 Servidor rodando na porta ${PORT}`)
-  console.log(`   ENV: ${process.env.NODE_ENV ?? 'development'}`)
-})
+// Na Vercel quem atende é a função; o listen é só para rodar localmente
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`🚀 Servidor rodando na porta ${PORT}`)
+    console.log(`   ENV: ${process.env.NODE_ENV ?? 'development'}`)
+  })
+}
 
 export default app
