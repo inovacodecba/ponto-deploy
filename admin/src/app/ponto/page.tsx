@@ -196,6 +196,7 @@ function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () 
 /* ---------------- Seu mês ---------------- */
 
 interface Mirror {
+  month_visible?: boolean
   summary: { days_worked: number; total_worked_hours: number; expected_hours: number; balance_hours: number | null; balance_visible?: boolean }
   days: Record<string, { records: { recorded_at: string }[]; worked_minutes: number | null }>
 }
@@ -215,7 +216,7 @@ function MonthCard({ version }: { version: number }) {
     apiFetch<Mirror>(`/api/reports/mirror?month=${month}`).then(setMirror).catch(() => setFailed(true))
   }, [month, version])
 
-  if (failed) return null
+  if (failed || mirror?.month_visible === false) return null
   const s = mirror?.summary
   const balance = s?.balance_visible !== false ? s?.balance_hours ?? null : null
   const days = mirror ? Object.entries(mirror.days).sort(([a], [b]) => b.localeCompare(a)) : []
@@ -277,6 +278,155 @@ function MonthCard({ version }: { version: number }) {
 
 const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
+type FixType = 'addition' | 'correction' | 'removal'
+interface Correction { id: string; adjustment_type: FixType; requested_time: string; status: 'pending' | 'approved' | 'rejected'; review_note: string | null }
+
+const FIX_LABEL: Record<FixType, string> = { addition: 'Esqueci de bater', correction: 'Horário errado', removal: 'Batida a mais' }
+const FIX_STATUS = {
+  pending:  { label: 'Em análise', tone: 'warning' as const },
+  approved: { label: 'Aprovada',   tone: 'success' as const },
+  rejected: { label: 'Recusada',   tone: 'danger' as const },
+}
+
+function CorrectionDialog({ open, onClose, onSent }: { open: boolean; onClose: () => void; onSent: () => void }) {
+  const [type, setType]         = useState<FixType>('addition')
+  const [date, setDate]         = useState(localDate())
+  const [time, setTime]         = useState('')
+  const [punchType, setPunchType] = useState<'entry' | 'exit'>('exit')
+  const [dayPunches, setDayPunches] = useState<TodayRecord[]>([])
+  const [recordId, setRecordId] = useState('')
+  const [reason, setReason]     = useState('')
+  const [sending, setSending]   = useState(false)
+  const [error, setError]       = useState('')
+  const toast = useToast()
+
+  useEffect(() => {
+    if (!open) return
+    setType('addition'); setDate(localDate()); setTime(''); setPunchType('exit'); setRecordId(''); setReason(''); setError('')
+  }, [open])
+
+  // Batidas do dia escolhido, para corrigir ou ignorar
+  useEffect(() => {
+    if (!open || type === 'addition') return
+    let cancelled = false
+    ;(async () => {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) return
+      const from = new Date(`${date}T00:00:00`), to = new Date(`${date}T23:59:59`)
+      const { data } = await supabase
+        .from('time_records')
+        .select('id, recorded_at, punch_type, locations(name)')
+        .eq('employee_id', session.user.id)
+        .gte('recorded_at', from.toISOString())
+        .lte('recorded_at', to.toISOString())
+        .order('recorded_at')
+      if (!cancelled) { setDayPunches((data ?? []) as unknown as TodayRecord[]); setRecordId('') }
+    })()
+    return () => { cancelled = true }
+  }, [open, type, date])
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setError('')
+    if (type !== 'addition' && !recordId) { setError('Escolha qual batida.'); return }
+    if (type !== 'removal' && !/^\d{2}:\d{2}$/.test(time)) { setError('Informe o horário certo.'); return }
+    if (reason.trim().length < 3) { setError('Explique o motivo em poucas palavras.'); return }
+    const original = dayPunches.find(p => p.id === recordId)
+    const requested = type === 'removal' ? original!.recorded_at : new Date(`${date}T${time}:00`).toISOString()
+    if (new Date(requested) > new Date()) { setError('O horário não pode ser no futuro.'); return }
+
+    setSending(true)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) throw new Error('Sua sessão expirou. Entre de novo.')
+      const { data: me } = await supabase.from('employees').select('company_id').eq('id', session.user.id).single()
+      if (!me) throw new Error('Cadastro não encontrado.')
+      const { error } = await supabase.from('time_adjustments').insert({
+        company_id: me.company_id,
+        employee_id: session.user.id,
+        adjustment_type: type,
+        record_id: type === 'addition' ? null : recordId,
+        original_time: original?.recorded_at ?? null,
+        requested_time: requested,
+        punch_type: type === 'addition' ? punchType : null,
+        reason: reason.trim(),
+      })
+      if (error) throw new Error('Não foi possível enviar o pedido.')
+      toast({ title: 'Pedido de correção enviado', description: 'Seu gestor vai analisar.' })
+      onSent()
+      onClose()
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Pedir correção do ponto"
+      description="A batida original fica guardada. Se o gestor aprovar, a correção passa a valer nas suas horas."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" form="fix-form" loading={sending}>Enviar pedido</Button>
+        </>
+      }
+    >
+      <form id="fix-form" onSubmit={submit} noValidate className="space-y-4">
+        {error && <Alert tone="danger">{error}</Alert>}
+        <Field label="O que aconteceu">
+          <Select value={type} onChange={e => setType(e.target.value as FixType)}>
+            <option value="addition">Esqueci de bater o ponto</option>
+            <option value="correction">Bati em horário errado</option>
+            <option value="removal">Bati a mais (sem querer)</option>
+          </Select>
+        </Field>
+        <Field label="Dia">
+          <Input type="date" value={date} max={localDate()} onChange={e => setDate(e.target.value)} />
+        </Field>
+
+        {type === 'addition' ? (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Era">
+              <Select value={punchType} onChange={e => setPunchType(e.target.value as 'entry' | 'exit')}>
+                <option value="entry">Entrada</option>
+                <option value="exit">Saída</option>
+              </Select>
+            </Field>
+            <Field label="Horário certo">
+              <Input type="time" value={time} onChange={e => setTime(e.target.value)} />
+            </Field>
+          </div>
+        ) : (
+          <Field label={type === 'removal' ? 'Qual batida ignorar' : 'Qual batida corrigir'}>
+            {dayPunches.length === 0 ? (
+              <p className="text-sm text-muted">Nenhuma batida neste dia.</p>
+            ) : (
+              <Select value={recordId} onChange={e => setRecordId(e.target.value)}>
+                <option value="">Escolha…</option>
+                {dayPunches.map(p => (
+                  <option key={p.id} value={p.id}>{formatTime(p.recorded_at)} — {PUNCH_LABEL[p.punch_type] ?? 'Ponto'}</option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+        {type === 'correction' && (
+          <Field label="Horário certo">
+            <Input type="time" value={time} onChange={e => setTime(e.target.value)} />
+          </Field>
+        )}
+        <Field label="Motivo" required>
+          <Textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} placeholder="Ex.: esqueci de bater a saída às 18h" />
+        </Field>
+      </form>
+    </Dialog>
+  )
+}
+
 function JustifySection() {
   const [list, setList]       = useState<Justification[] | null>(null)
   const [open, setOpen]       = useState(false)
@@ -286,18 +436,19 @@ function JustifySection() {
   const [file, setFile]       = useState<File | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError]     = useState('')
+  const [fixOpen, setFixOpen] = useState(false)
+  const [fixes, setFixes]     = useState<Correction[]>([])
   const toast = useToast()
 
   const load = useCallback(async () => {
     const { data: { session } } = await supabase.auth.getSession()
     if (!session) return
-    const { data } = await supabase
-      .from('justifications')
-      .select('*')
-      .eq('employee_id', session.user.id)
-      .order('created_at', { ascending: false })
-      .limit(10)
-    setList((data ?? []) as Justification[])
+    const [j, a] = await Promise.all([
+      supabase.from('justifications').select('*').eq('employee_id', session.user.id).order('created_at', { ascending: false }).limit(10),
+      supabase.from('time_adjustments').select('id, adjustment_type, requested_time, status, review_note, created_at').eq('employee_id', session.user.id).order('created_at', { ascending: false }).limit(10),
+    ])
+    setList((j.data ?? []) as Justification[])
+    setFixes((a.data ?? []) as Correction[])
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -342,11 +493,31 @@ function JustifySection() {
 
   return (
     <Card as="section" className="mt-4 p-4" aria-labelledby="just-title">
-      <h2 id="just-title" className="font-semibold text-fg">Justificativas</h2>
-      <p className="mt-1 text-sm text-muted">Chegou atrasado, faltou ou saiu mais cedo? Explique e anexe o comprovante, como um atestado.</p>
-      <Button variant="secondary" icon={FileText} block className="mt-3" onClick={() => { reset(); setOpen(true) }}>
-        Justificar atraso ou falta
-      </Button>
+      <h2 id="just-title" className="font-semibold text-fg">Pedidos</h2>
+      <p className="mt-1 text-sm text-muted">Esqueceu de bater, bateu errado, chegou atrasado ou faltou? Peça aqui e seu gestor analisa.</p>
+      <div className="mt-3 grid gap-2">
+        <Button variant="secondary" icon={Clock} block onClick={() => setFixOpen(true)}>
+          Pedir correção do ponto
+        </Button>
+        <Button variant="secondary" icon={FileText} block onClick={() => { reset(); setOpen(true) }}>
+          Justificar atraso ou falta
+        </Button>
+      </div>
+
+      {fixes.length > 0 && (
+        <ul className="mt-3 divide-y border-t">
+          {fixes.map(f => (
+            <li key={f.id} className="flex items-center gap-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-fg">{FIX_LABEL[f.adjustment_type]} · <span className="capitalize">{formatDay(localDate(new Date(f.requested_time)))}</span></p>
+                <p className="truncate text-xs text-subtle">{f.review_note ? `Gestor: ${f.review_note}` : f.adjustment_type === 'removal' ? 'Ignorar batida' : `Horário pedido: ${formatTime(f.requested_time)}`}</p>
+              </div>
+              <Badge tone={FIX_STATUS[f.status].tone}>{FIX_STATUS[f.status].label}</Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+      <CorrectionDialog open={fixOpen} onClose={() => setFixOpen(false)} onSent={load} />
 
       {list && list.length > 0 && (
         <ul className="mt-3 divide-y border-t">

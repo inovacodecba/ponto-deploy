@@ -17,7 +17,7 @@ router.get('/settings', requireAuth, requireRole('manager', 'admin'), async (req
 })
 
 const SettingsSchema = z.object({
-  employee_balance_view: z.enum(['all', 'overtime', 'deficit', 'hidden']),
+  employee_balance_view: z.enum(['all', 'overtime', 'deficit', 'hidden', 'punches_only']),
 })
 
 // PATCH /company/settings — gestores e administradores alteram

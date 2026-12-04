@@ -6,13 +6,14 @@ import { AlertTriangle, Check, RefreshCw } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
 import { Button, Card, EmptyState, PageHeader, Skeleton, useToast } from '@/components/ui'
 
-type BalanceView = 'all' | 'overtime' | 'deficit' | 'hidden'
+type BalanceView = 'all' | 'overtime' | 'deficit' | 'hidden' | 'punches_only'
 
 const OPTIONS: { value: BalanceView; title: string; description: string }[] = [
   { value: 'all',      title: 'Mostrar o saldo completo',   description: 'O funcionário vê se tem horas extras ou se está devendo horas.' },
   { value: 'overtime', title: 'Só horas extras',            description: 'Aparece apenas quando o saldo está positivo.' },
   { value: 'deficit',  title: 'Só horas devendo',           description: 'Aparece apenas quando o saldo está negativo.' },
-  { value: 'hidden',   title: 'Não mostrar o saldo',        description: 'O funcionário vê só as batidas e as horas trabalhadas.' },
+  { value: 'hidden',   title: 'Não mostrar o saldo',        description: 'O funcionário vê as batidas e as horas trabalhadas no mês.' },
+  { value: 'punches_only', title: 'Mostrar somente o ponto', description: 'O funcionário vê só o botão de bater ponto e as batidas do dia, sem horas do mês.' },
 ]
 
 export default function SettingsPage() {
@@ -58,7 +59,7 @@ export default function SettingsPage() {
         </Card>
       ) : (
         <Card as="section" aria-labelledby="balance-title" className="p-4 sm:p-5">
-          <h2 id="balance-title" className="font-semibold text-fg">Saldo de horas do mês</h2>
+          <h2 id="balance-title" className="font-semibold text-fg">O que o funcionário vê das horas</h2>
           <p className="mt-1 text-sm text-muted">Salva na hora em que você escolhe.</p>
           <div role="radiogroup" aria-labelledby="balance-title" className="mt-4 space-y-2">
             {!settings
