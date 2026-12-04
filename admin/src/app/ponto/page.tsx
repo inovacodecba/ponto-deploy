@@ -12,6 +12,8 @@ import { Badge, Button, Card, Dialog, Field, IconButton, Input, Select, Textarea
 import { FileText, Paperclip } from 'lucide-react'
 import { JUST_STATUS, JUSTIFICATIONS_BUCKET, KIND_LABEL, formatDay, type Justification, type JustificationKind } from '@/lib/justifications'
 import { Alert, AuthCard, PasswordInput } from '@/components/layout/AuthCard'
+import { ChangePasswordDialog, ForcePasswordChange } from '@/components/layout/ChangePassword'
+import { KeyRound } from 'lucide-react'
 
 interface TodayRecord { id: string; recorded_at: string; punch_type: string; locations?: { name: string } | null }
 interface PunchResult { success: boolean; status?: string; message: string; recordedAt?: string; locationName?: string; protocol?: string }
@@ -93,6 +95,7 @@ function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () 
   const [sending, setSending]   = useState(false)
   const [result, setResult]     = useState<PunchResult | null>(null)
   const [monthVersion, setMonthVersion] = useState(0)
+  const [pwOpen, setPwOpen] = useState(false)
 
   const loadToday = useCallback(async () => {
     try {
@@ -148,8 +151,13 @@ function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () 
           <h1 className="text-2xl font-bold tracking-tight text-fg">{firstName ? `${greeting}, ${firstName}` : greeting}</h1>
           <p className="mt-1 text-sm text-muted">{todayLabel()}</p>
         </div>
-        <IconButton icon={LogOut} label="Sair" onClick={onSignOut} />
+        <div className="-mr-2 flex">
+          <IconButton icon={KeyRound} label="Trocar senha" onClick={() => setPwOpen(true)} />
+          <IconButton icon={LogOut} label="Sair" onClick={onSignOut} />
+        </div>
       </header>
+      <ChangePasswordDialog open={pwOpen} onClose={() => setPwOpen(false)} />
+      <ForcePasswordChange />
 
       <button
         type="button"

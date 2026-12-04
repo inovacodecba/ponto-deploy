@@ -5,13 +5,14 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { clsx } from 'clsx'
-import { Building2, Smartphone, ClipboardCheck, FileBarChart, LayoutDashboard, LogOut, MapPin, Moon, ShieldAlert, Sun, Users, type LucideIcon } from 'lucide-react'
+import { Building2, KeyRound, Smartphone, ClipboardCheck, FileBarChart, LayoutDashboard, LogOut, MapPin, Moon, ShieldAlert, Sun, Users, type LucideIcon } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { apiFetch } from '@/lib/api'
 import { useTheme } from '@/lib/theme'
 import { pageVariants, softSpring } from '@/lib/motion'
 import { Button, IconButton, useConfirm } from '@/components/ui'
 import { AuthCard } from './AuthCard'
+import { ChangePasswordDialog, ForcePasswordChange } from './ChangePassword'
 import { CompanySwitcher, PlatformProvider, type PlatformInfo } from './platform'
 
 export const PENDING_CHANGED = 'pc:pending-adjustments-changed'
@@ -90,6 +91,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       <BottomNav pathname={pathname} pending={pending} />
+      <ForcePasswordChange />
     </div>
     </PlatformProvider>
   )
@@ -124,6 +126,16 @@ function useSignOut() {
     await supabase.auth.signOut({ scope: 'local' })
     router.replace('/auth')
   }
+}
+
+function ChangePasswordButton() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <IconButton icon={KeyRound} label="Trocar senha" onClick={() => setOpen(true)} />
+      <ChangePasswordDialog open={open} onClose={() => setOpen(false)} />
+    </>
+  )
 }
 
 function ThemeToggle() {
@@ -210,6 +222,7 @@ function Sidebar({ pathname, pending, platform, multiCompany }: { pathname: stri
         >
           <LogOut className="h-5 w-5" aria-hidden />Sair
         </button>
+        <ChangePasswordButton />
         <ThemeToggle />
       </div>
     </aside>
@@ -225,6 +238,7 @@ function MobileTopBar() {
         <Link href="/settings" aria-label="App do funcionário" title="App do funcionário" className="inline-flex h-11 w-11 items-center justify-center rounded-sm text-muted hover:bg-surface-2 hover:text-fg">
           <Smartphone className="h-5 w-5" aria-hidden />
         </Link>
+        <ChangePasswordButton />
         <ThemeToggle />
         <IconButton icon={LogOut} label="Sair" onClick={signOut} />
       </div>
