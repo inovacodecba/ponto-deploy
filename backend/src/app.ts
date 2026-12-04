@@ -10,6 +10,7 @@ import employeesRouter   from './modules/employees/employees.router'
 import reportsRouter     from './modules/reports/reports.router'
 import { missingConfig } from './config/supabase'
 import pdfRouter         from './modules/reports/pdf.router'
+import companyRouter     from './modules/company/company.router'
 import platformRouter    from './modules/platform/platform.router'
 
 const app  = express()
@@ -71,6 +72,7 @@ app.use('/api', (_req, res, next) => {
 })
 
 app.use('/api/platform',     platformRouter)
+app.use('/api/company',      companyRouter)
 app.use('/api/time-records', timeRecordsRouter)
 app.use('/api/time-records/punch', punchLimiter)
 app.use('/api/locations',    locationsRouter)

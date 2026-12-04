@@ -6,9 +6,9 @@ import jsQR from 'jsqr'
 import { AlertTriangle, Camera, CheckCircle2, Clock, Loader2, LogIn, LogOut, MapPin, QrCode, X, XCircle } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { apiFetch } from '@/lib/api'
-import { formatTime, todayLabel } from '@/lib/format'
+import { formatTime, monthKey, monthLabel, todayLabel } from '@/lib/format'
 import { spring } from '@/lib/motion'
-import { Badge, Button, Card, Field, IconButton, Input } from '@/components/ui'
+import { Badge, Button, Card, Dialog, Field, IconButton, Input } from '@/components/ui'
 import { Alert, AuthCard, PasswordInput } from '@/components/layout/AuthCard'
 
 interface TodayRecord { id: string; recorded_at: string; punch_type: string; locations?: { name: string } | null }
@@ -90,6 +90,7 @@ function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () 
   const [scanning, setScanning] = useState(false)
   const [sending, setSending]   = useState(false)
   const [result, setResult]     = useState<PunchResult | null>(null)
+  const [monthVersion, setMonthVersion] = useState(0)
 
   const loadToday = useCallback(async () => {
     try {
@@ -127,6 +128,7 @@ function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () 
         }),
       })
       setResult(res)
+      setMonthVersion(v => v + 1)
       if ('vibrate' in navigator) navigator.vibrate([0, 80, 40, 80])
       loadToday()
     } catch (err) {
@@ -180,9 +182,91 @@ function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () 
         )}
       </Card>
 
+      <MonthCard version={monthVersion} />
+
       {scanning && <Scanner onResult={onScanned} onClose={() => setScanning(false)} />}
       <ResultSheet result={result} onClose={() => setResult(null)} />
     </main>
+  )
+}
+
+/* ---------------- Seu mês ---------------- */
+
+interface Mirror {
+  summary: { days_worked: number; total_worked_hours: number; expected_hours: number; balance_hours: number | null; balance_visible?: boolean }
+  days: Record<string, { records: { recorded_at: string }[]; worked_minutes: number | null }>
+}
+
+const hrs = (n: number) => {
+  const total = Math.round(Math.abs(n) * 60)
+  return `${Math.floor(total / 60)}h${String(total % 60).padStart(2, '0')}`
+}
+
+function MonthCard({ version }: { version: number }) {
+  const [mirror, setMirror] = useState<Mirror | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [open, setOpen]     = useState(false)
+  const month = monthKey()
+
+  useEffect(() => {
+    apiFetch<Mirror>(`/api/reports/mirror?month=${month}`).then(setMirror).catch(() => setFailed(true))
+  }, [month, version])
+
+  if (failed) return null
+  const s = mirror?.summary
+  const balance = s?.balance_visible !== false ? s?.balance_hours ?? null : null
+  const days = mirror ? Object.entries(mirror.days).sort(([a], [b]) => b.localeCompare(a)) : []
+
+  return (
+    <Card as="section" className="mt-4 p-4" aria-labelledby="month-title">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="month-title" className="font-semibold text-fg">Seu mês <span className="font-normal text-subtle">· {monthLabel(month)}</span></h2>
+      </div>
+      {!s ? (
+        <p className="py-4 text-center text-sm text-muted">Carregando…</p>
+      ) : (
+        <>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <div className="rounded-sm bg-surface-2 p-3">
+              <p className="text-xs text-muted">Trabalhadas</p>
+              <p className="mt-0.5 text-xl font-bold tabular-nums text-fg">{hrs(s.total_worked_hours)}</p>
+            </div>
+            {balance !== null ? (
+              <div className={balance >= 0 ? 'rounded-sm bg-success-soft p-3' : 'rounded-sm bg-danger-soft p-3'}>
+                <p className={balance >= 0 ? 'text-xs text-success-soft-fg' : 'text-xs text-danger-soft-fg'}>{balance >= 0 ? 'Horas extras' : 'Horas devendo'}</p>
+                <p className={balance >= 0 ? 'mt-0.5 text-xl font-bold tabular-nums text-success-soft-fg' : 'mt-0.5 text-xl font-bold tabular-nums text-danger-soft-fg'}>
+                  {balance >= 0 ? '+' : '−'}{hrs(balance)}
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-sm bg-surface-2 p-3">
+                <p className="text-xs text-muted">Dias trabalhados</p>
+                <p className="mt-0.5 text-xl font-bold tabular-nums text-fg">{s.days_worked}</p>
+              </div>
+            )}
+          </div>
+          {days.length > 0 && (
+            <Button variant="secondary" block className="mt-3" onClick={() => setOpen(true)}>Ver meu mês dia a dia</Button>
+          )}
+        </>
+      )}
+
+      <Dialog open={open} onClose={() => setOpen(false)} title="Seu mês" description={monthLabel(month)}>
+        <ul className="divide-y">
+          {days.map(([date, day]) => (
+            <li key={date} className="py-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium capitalize text-fg">
+                  {new Date(date + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}
+                </span>
+                <span className="text-sm font-semibold tabular-nums text-fg">{day.worked_minutes ? hrs(day.worked_minutes / 60) : '—'}</span>
+              </div>
+              <p className="mt-0.5 text-xs tabular-nums text-subtle">{day.records.map(r => formatTime(r.recorded_at)).join('  ·  ')}</p>
+            </li>
+          ))}
+        </ul>
+      </Dialog>
+    </Card>
   )
 }
 

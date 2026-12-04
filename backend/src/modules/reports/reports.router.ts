@@ -69,7 +69,19 @@ router.get('/mirror', requireAuth, async (req: Request, res: Response) => {
   const days = groupByDay(records ?? [])
 
   // Calcula totais
-  const summary = calculateSummary(days, (scheduleLink as any)?.work_schedules?.expected_hours ?? 8)
+  const fullSummary = calculateSummary(days, (scheduleLink as any)?.work_schedules?.expected_hours ?? 8)
+
+  // Funcionário vendo o próprio espelho: a empresa decide o que ele vê do saldo
+  let balanceVisible = true
+  if (employeeId === req.self.id && req.self.role === 'employee') {
+    const { data: company } = await supabase.from('companies').select('employee_balance_view').eq('id', companyId).single()
+    const view = company?.employee_balance_view ?? 'all'
+    const b = fullSummary.balance_hours
+    balanceVisible = view === 'all' || (view === 'overtime' && b > 0) || (view === 'deficit' && b < 0)
+  }
+  const summary = balanceVisible
+    ? { ...fullSummary, balance_visible: true }
+    : { ...fullSummary, balance_hours: null, balance_label: null, balance_visible: false }
 
   res.json({
     employee: {

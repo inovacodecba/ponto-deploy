@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { clsx } from 'clsx'
-import { Building2, ClipboardCheck, FileBarChart, LayoutDashboard, LogOut, MapPin, Moon, ShieldAlert, Sun, Users, type LucideIcon } from 'lucide-react'
+import { Building2, Smartphone, ClipboardCheck, FileBarChart, LayoutDashboard, LogOut, MapPin, Moon, ShieldAlert, Sun, Users, type LucideIcon } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { apiFetch } from '@/lib/api'
 import { useTheme } from '@/lib/theme'
@@ -173,6 +173,18 @@ function Sidebar({ pathname, pending, platform, multiCompany }: { pathname: stri
             </Link>
           )
         })}
+        <Link
+          href="/settings"
+          aria-current={isActive(pathname, '/settings') ? 'page' : undefined}
+          className={clsx(
+            'relative flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors',
+            isActive(pathname, '/settings') ? 'text-primary-soft-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
+          )}
+        >
+          {isActive(pathname, '/settings') && <motion.span layoutId="sidebar-active" transition={softSpring} className="absolute inset-0 rounded-sm bg-primary-soft" />}
+          <Smartphone className="relative h-5 w-5" aria-hidden />
+          <span className="relative">App do funcionário</span>
+        </Link>
         {platform && (
           <>
             <p className="px-3 pb-1 pt-5 text-xs font-semibold uppercase tracking-wide text-subtle">Plataforma</p>
@@ -211,6 +223,9 @@ function MobileTopBar() {
     <header className="sticky top-0 z-nav flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b bg-surface/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
       <Logo />
       <div className="-mr-2 flex items-center">
+        <Link href="/settings" aria-label="App do funcionário" title="App do funcionário" className="inline-flex h-11 w-11 items-center justify-center rounded-sm text-muted hover:bg-surface-2 hover:text-fg">
+          <Smartphone className="h-5 w-5" aria-hidden />
+        </Link>
         <ThemeToggle />
         <IconButton icon={LogOut} label="Sair" onClick={signOut} />
       </div>
