@@ -68,7 +68,7 @@ export default function ReportsPage() {
 
 function OvertimeReport({ month }: { month: string }) {
   const [rows, setRows]   = useState<OvertimeRow[] | null>(null)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<string | false>(false)
   const [query, setQuery] = useState('')
   const enterRow  = useEnterOnce()
   const enterItem = useEnterOnce()
@@ -79,8 +79,8 @@ function OvertimeReport({ month }: { month: string }) {
     try {
       const data = await apiFetch<{ employees: OvertimeRow[] }>(`/api/reports/overtime?month=${month}`)
       setRows(data.employees)
-    } catch {
-      setError(true)
+    } catch (err) {
+      setError((err as Error).message || 'erro desconhecido')
     }
   }, [month])
 
@@ -96,7 +96,7 @@ function OvertimeReport({ month }: { month: string }) {
   if (error) {
     return (
       <Card>
-        <EmptyState tone="danger" icon={AlertTriangle} title="Não foi possível carregar o relatório" description="Verifique a internet e tente de novo." action={<Button variant="secondary" icon={RefreshCw} onClick={load}>Tentar de novo</Button>} />
+        <EmptyState tone="danger" icon={AlertTriangle} title="Não foi possível carregar o relatório" description={`Detalhe: ${error}`} action={<Button variant="secondary" icon={RefreshCw} onClick={load}>Tentar de novo</Button>} />
       </Card>
     )
   }
@@ -174,13 +174,13 @@ function MirrorReport({ month }: { month: string }) {
   const [empId, setEmpId]   = useState('')
   const [mirror, setMirror] = useState<Mirror | null>(null)
   const [loading, setLoading] = useState(false)
-  const [error, setError]   = useState(false)
+  const [error, setError]   = useState<string | false>(false)
   const [downloading, setDownloading] = useState(false)
   const toast = useToast()
 
   useEffect(() => {
     supabase.from('employees').select('id, name').eq('is_active', true).eq('tracks_time', true).order('name').then(({ data, error }) => {
-      if (error) { setError(true); setEmployees([]); return }
+      if (error) { setError(error.message); setEmployees([]); return }
       setEmployees(data ?? [])
       if (data?.[0]) setEmpId(id => id || data[0].id)
     })
@@ -192,9 +192,9 @@ function MirrorReport({ month }: { month: string }) {
     setError(false)
     try {
       setMirror(await apiFetch<Mirror>(`/api/reports/mirror?employee_id=${empId}&month=${month}`))
-    } catch {
+    } catch (err) {
       setMirror(null)
-      setError(true)
+      setError((err as Error).message || 'erro desconhecido')
     } finally {
       setLoading(false)
     }
@@ -246,7 +246,7 @@ function MirrorReport({ month }: { month: string }) {
 
       {error ? (
         <Card>
-          <EmptyState tone="danger" icon={AlertTriangle} title="Não foi possível carregar o espelho" description="Verifique a internet e tente de novo." action={<Button variant="secondary" icon={RefreshCw} onClick={load}>Tentar de novo</Button>} />
+          <EmptyState tone="danger" icon={AlertTriangle} title="Não foi possível carregar o espelho" description={`Detalhe: ${error}`} action={<Button variant="secondary" icon={RefreshCw} onClick={load}>Tentar de novo</Button>} />
         </Card>
       ) : loading || !mirror ? (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">

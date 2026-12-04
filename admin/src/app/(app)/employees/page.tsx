@@ -23,7 +23,7 @@ const ROLE_LABEL: Record<Role, string> = { employee: 'Funcionário', manager: 'G
 
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<Employee[] | null>(null)
-  const [error, setError]         = useState(false)
+  const [error, setError]         = useState<string | false>(false)
   const [query, setQuery]         = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -37,8 +37,8 @@ export default function EmployeesPage() {
     try {
       const data = await apiFetch<{ employees: Employee[] }>('/api/employees')
       setEmployees(data.employees)
-    } catch {
-      setError(true)
+    } catch (err) {
+      setError((err as Error).message || 'erro desconhecido')
     }
   }, [])
 
@@ -104,7 +104,7 @@ export default function EmployeesPage() {
             tone="danger"
             icon={AlertTriangle}
             title="Não foi possível carregar a equipe"
-            description="Verifique a internet e tente de novo."
+            description={`Detalhe: ${error}`}
             action={<Button variant="secondary" icon={RefreshCw} onClick={load}>Tentar de novo</Button>}
           />
         ) : !employees ? (

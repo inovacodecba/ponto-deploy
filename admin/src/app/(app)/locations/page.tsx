@@ -16,7 +16,7 @@ type Filter = 'active' | 'inactive' | 'all'
 
 export default function LocationsPage() {
   const [locations, setLocations] = useState<Location[] | null>(null)
-  const [error, setError]         = useState(false)
+  const [error, setError]         = useState<string | false>(false)
   const [filter, setFilter]       = useState<Filter>('active')
   const [creating, setCreating]   = useState(false)
   const [qrFor, setQrFor]         = useState<Location | null>(null)
@@ -29,8 +29,8 @@ export default function LocationsPage() {
     try {
       const data = await apiFetch<{ locations: Location[] }>('/api/locations')
       setLocations(data.locations)
-    } catch {
-      setError(true)
+    } catch (err) {
+      setError((err as Error).message || 'erro desconhecido')
     }
   }, [])
 
@@ -90,7 +90,7 @@ export default function LocationsPage() {
             tone="danger"
             icon={AlertTriangle}
             title="Não foi possível carregar os locais"
-            description="Verifique a internet e tente de novo."
+            description={`Detalhe: ${error}`}
             action={<Button variant="secondary" icon={RefreshCw} onClick={load}>Tentar de novo</Button>}
           />
         </Card>
