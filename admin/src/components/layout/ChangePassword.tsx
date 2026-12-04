@@ -77,8 +77,9 @@ export function ChangePasswordDialog({ open, onClose, forced = false }: { open: 
 export function ForcePasswordChange() {
   const [must, setMust] = useState(false)
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user.user_metadata?.must_change_password) setMust(true)
+    // getUser lê do servidor (não do login guardado), então reflete mudanças feitas depois do login
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user?.user_metadata?.must_change_password) setMust(true)
     })
   }, [])
   return <ChangePasswordDialog open={must} forced onClose={() => setMust(false)} />
