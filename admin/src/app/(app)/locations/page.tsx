@@ -152,7 +152,7 @@ export default function LocationsPage() {
 
 /* ---------------- Novo local ---------------- */
 
-const emptyForm = { name: '', address: '', latitude: '', longitude: '', geofence_radius: '150', qr_type: 'dynamic' as Location['qr_type'], qr_ttl_minutes: '5' }
+const emptyForm = { name: '', address: '', latitude: '', longitude: '', geofence_radius: '150' }
 
 function NewLocationDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
   const [form, setForm]       = useState(emptyForm)
@@ -209,8 +209,6 @@ function NewLocationDialog({ open, onClose, onCreated }: { open: boolean; onClos
           latitude: lat,
           longitude: lng,
           geofence_radius: radius,
-          qr_type: form.qr_type,
-          qr_ttl_minutes: Number(form.qr_ttl_minutes),
         }),
       })
       toast({ title: 'Local criado', description: form.name.trim() })
@@ -263,21 +261,7 @@ function NewLocationDialog({ open, onClose, onCreated }: { open: boolean; onClos
         <Field label="Raio permitido (metros)" hint="Distância máxima do local em que o ponto é aceito." error={errors.geofence_radius}>
           <Input inputMode="numeric" value={form.geofence_radius} onChange={set('geofence_radius')} />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Tipo de QR Code" hint={form.qr_type === 'dynamic' ? 'Mais seguro: exiba numa tela ou tablet.' : 'Pode ser impresso e colado.'}>
-            <Select value={form.qr_type} onChange={set('qr_type')}>
-              <option value="dynamic">Renova sozinho</option>
-              <option value="static">Fixo (para imprimir)</option>
-            </Select>
-          </Field>
-          {form.qr_type === 'dynamic' && (
-            <Field label="Renova a cada">
-              <Select value={form.qr_ttl_minutes} onChange={set('qr_ttl_minutes')}>
-                {[2, 5, 10, 15].map(m => <option key={m} value={m}>{m} minutos</option>)}
-              </Select>
-            </Field>
-          )}
-        </div>
+        <p className="text-xs text-subtle">O QR Code deste local é fixo: imprima e cole no lugar onde a equipe bate ponto.</p>
       </form>
     </Dialog>
   )

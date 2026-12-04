@@ -12,8 +12,6 @@ const LocationSchema = z.object({
   latitude:        z.number().min(-90).max(90).optional(),
   longitude:       z.number().min(-180).max(180).optional(),
   geofence_radius: z.number().int().min(10).max(5000).default(150),
-  qr_type:         z.enum(['static', 'dynamic']).default('dynamic'),
-  qr_ttl_minutes:  z.number().int().min(1).max(60).default(5),
 })
 
 // GET /locations — listar locais da empresa
@@ -42,7 +40,7 @@ router.post('/', requireAuth, requireRole('manager', 'admin'), async (req: Reque
 
   const { data, error } = await supabase
     .from('locations')
-    .insert({ ...parsed.data, company_id: req.employee.company_id })
+    .insert({ ...parsed.data, qr_type: 'static', company_id: req.employee.company_id })
     .select()
     .single()
 
