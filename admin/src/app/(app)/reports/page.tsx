@@ -12,7 +12,7 @@ import { useEnterOnce } from '@/lib/motion'
 import { downloadMirrorPdf, type MirrorForPdf } from '@/lib/mirror-pdf'
 import {
   Button, Card, Chip, ChipRow, EmptyState, Field, IconButton, ListSkeleton, PageHeader, SearchInput, Select, Skeleton,
-  buttonClasses, useToast,
+  HoverArrow, buttonClasses, hoverHighlightClasses, useToast,
 } from '@/components/ui'
 
 interface Summary { days_worked: number; total_worked_hours: number; expected_hours: number; balance_hours: number | null }
@@ -182,7 +182,7 @@ function TeamView({ month, team, error, onRetry, onOpen }: {
                 {visible.map((r, i) => (
                   <motion.tr key={r.employee.id} {...enterRow(r.employee.id, i)} onClick={() => onOpen(r.employee.id)} className="cursor-pointer transition-colors hover:bg-surface-2/60">
                     <td className="px-4 py-3">
-                      <button type="button" onClick={() => onOpen(r.employee.id)} className="flex min-h-[44px] items-center text-left font-medium text-fg hover:text-primary">{r.employee.name}</button>
+                      <button type="button" onClick={() => onOpen(r.employee.id)} className={`${hoverHighlightClasses} min-h-[44px] text-left font-medium text-fg`}>{r.employee.name}<HoverArrow /></button>
                       <p className="text-xs text-subtle">{r.employee.department || '—'}</p>
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums text-muted">{r.summary.days_worked}</td>

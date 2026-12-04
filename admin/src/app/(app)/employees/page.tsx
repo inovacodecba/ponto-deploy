@@ -12,7 +12,7 @@ import type { Employee } from '@/types'
 import { usePlatform } from '@/components/layout/platform'
 import {
   Avatar, Badge, Button, Card, Chip, ChipRow, Dialog, EmptyState, Field, IconButton, Input, ListSkeleton,
-  PageHeader, SearchInput, Select, Switch, ViewOptions, useConfirm, useToast,
+  PageHeader, SearchInput, Select, Switch, ViewOptions, useConfirm, useToast, HoverArrow, hoverHighlightClasses,
 } from '@/components/ui'
 
 type Role = Employee['role']
@@ -141,10 +141,12 @@ export default function EmployeesPage() {
                 {visible.map((e, i) => (
                   <motion.tr key={e.id} {...enterRow(e.id, i)} className={clsx('transition-colors hover:bg-surface-2/60', !e.is_active && 'text-subtle')}>
                     <td className="px-4 py-2">
-                      <button type="button" onClick={() => setEditingId(e.id)} className="flex min-h-[44px] items-center gap-3 rounded-sm text-left font-medium text-fg hover:text-primary">
+                      <div className="flex items-center gap-3">
                         <Avatar name={e.name} className="h-9 w-9" />
-                        {e.name}
-                      </button>
+                        <button type="button" onClick={() => setEditingId(e.id)} className={`${hoverHighlightClasses} min-h-[44px] text-left font-medium text-fg`}>
+                          {e.name}<HoverArrow />
+                        </button>
+                      </div>
                     </td>
                     {cols.position && <td className="px-4 py-2 text-muted">{e.position || '—'}</td>}
                     {cols.department && <td className="px-4 py-2 text-muted">{e.department || '—'}</td>}
