@@ -151,4 +151,35 @@ router.get('/overtime', requireAuth, requireRole('manager', 'admin'), async (req
   res.json({ month, employees: result })
 })
 
+// ----------------------------------------------------------------
+// GET /reports/team?month=2026-12 — espelho resumido de toda a equipe (com correções aprovadas)
+// ?details=1 devolve também os dias de cada pessoa (para o PDF de todos)
+// ----------------------------------------------------------------
+router.get('/team', requireAuth, requireRole('manager', 'admin'), async (req: Request, res: Response) => {
+  const month = (req.query.month as string) ?? new Date().toISOString().slice(0, 7)
+  if (!/^\d{4}-\d{2}$/.test(month)) {
+    res.status(400).json({ error: 'Mês inválido' })
+    return
+  }
+  const { data: employees } = await supabase
+    .from('employees')
+    .select('id')
+    .eq('company_id', req.employee.company_id)
+    .eq('is_active', true)
+    .eq('tracks_time', true)
+    .order('name')
+
+  const mirrors = await Promise.all((employees ?? []).map(e => buildMirror(e.id, req.employee.company_id, month)))
+  const withDetails = req.query.details === '1'
+  res.json({
+    month,
+    employees: mirrors.filter(Boolean).map(m => ({
+      employee: m!.employee,
+      schedule: m!.schedule,
+      summary:  m!.summary,
+      ...(withDetails ? { days: m!.days } : {}),
+    })),
+  })
+})
+
 export default router

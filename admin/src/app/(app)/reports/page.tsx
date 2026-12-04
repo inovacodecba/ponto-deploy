@@ -4,139 +4,192 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { clsx } from 'clsx'
-import { AlertTriangle, CalendarX, ChevronLeft, ChevronRight, Download, RefreshCw, SearchX, Users } from 'lucide-react'
-import { apiDownloadBlob, apiFetch } from '@/lib/api'
-import { supabase } from '@/lib/supabase'
+import { AlertTriangle, CalendarX, ChevronLeft, ChevronRight, ChevronRight as Go, Download, RefreshCw, SearchX, Users } from 'lucide-react'
+import { apiFetch } from '@/lib/api'
 import { normalize } from '@/lib/hooks'
 import { formatTime, monthKey, monthLabel, plural, shiftMonth } from '@/lib/format'
 import { useEnterOnce } from '@/lib/motion'
-import type { Employee } from '@/types'
+import { downloadMirrorPdf, type MirrorForPdf } from '@/lib/mirror-pdf'
 import {
-  Button, Card, EmptyState, Field, IconButton, ListSkeleton, PageHeader, SearchInput, Select, Skeleton, Tabs,
+  Button, Card, Chip, ChipRow, EmptyState, Field, IconButton, ListSkeleton, PageHeader, SearchInput, Select, Skeleton,
   buttonClasses, useToast,
 } from '@/components/ui'
 
-interface OvertimeRow {
-  employee_id: string
-  name: string
-  department?: string
-  total_worked_hours: number
-  expected_hours: number
-  overtime_hours: number
+interface Summary { days_worked: number; total_worked_hours: number; expected_hours: number; balance_hours: number | null }
+interface TeamRow { employee: { id: string; name: string; cpf?: string | null; position?: string | null; department?: string | null }; schedule: MirrorForPdf['schedule']; summary: Summary }
+interface Mirror extends TeamRow {
+  days: Record<string, { records: { recorded_at: string; adjusted?: boolean }[]; worked_minutes: number | null }>
 }
 
-interface Mirror {
-  employee: { id: string; name: string; cpf?: string; position?: string; department?: string }
-  period: { month: string }
-  summary: { days_worked: number; total_worked_hours: number; expected_hours: number; balance_label: string }
-  days: Record<string, { records: { recorded_at: string }[]; worked_minutes: number | null }>
+type BalanceFilter = 'all' | 'overtime' | 'deficit'
+const ALL = 'all'
+
+const hm = (hours: number) => {
+  const total = Math.round(Math.abs(hours) * 60)
+  return `${Math.floor(total / 60)}h${String(total % 60).padStart(2, '0')}`
 }
-
-type Tab = 'overtime' | 'mirror'
-
-const hours = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}h`
 
 export default function ReportsPage() {
-  const [tab, setTab]     = useState<Tab>('overtime')
-  const [month, setMonth] = useState(monthKey())
+  const [month, setMonth]     = useState(monthKey())
+  const [team, setTeam]       = useState<TeamRow[] | null>(null)
+  const [teamError, setTeamError] = useState<string | false>(false)
+  const [empId, setEmpId]     = useState<string>(ALL)
+  const [company, setCompany] = useState('')
+  const [downloading, setDownloading] = useState(false)
+  const toast = useToast()
   const current = monthKey()
+
+  const loadTeam = useCallback(async () => {
+    setTeam(null); setTeamError(false)
+    try {
+      const data = await apiFetch<{ employees: TeamRow[] }>(`/api/reports/team?month=${month}`)
+      setTeam(data.employees)
+    } catch (err) {
+      setTeamError((err as Error).message)
+    }
+  }, [month])
+
+  useEffect(() => { loadTeam() }, [loadTeam])
+  useEffect(() => {
+    apiFetch<{ name: string }>('/api/company/settings').then(c => setCompany(c.name)).catch(() => {})
+  }, [])
+
+  async function downloadPdf() {
+    setDownloading(true)
+    try {
+      if (empId === ALL) {
+        const data = await apiFetch<{ employees: Mirror[] }>(`/api/reports/team?month=${month}&details=1`)
+        if (!data.employees.length) throw new Error('Nenhum funcionário que bate ponto nesta empresa.')
+        downloadMirrorPdf({ mirrors: data.employees, month, company, teamSummary: true, filename: `espelho-ponto-equipe-${month}.pdf` })
+      } else {
+        const m = await apiFetch<Mirror>(`/api/reports/mirror?employee_id=${empId}&month=${month}`)
+        downloadMirrorPdf({ mirrors: [m], month, company, teamSummary: false, filename: `espelho-ponto-${m.employee.name.replace(/\s+/g, '-')}-${month}.pdf` })
+      }
+      toast({ title: 'PDF baixado' })
+    } catch (err) {
+      toast({ tone: 'error', title: 'Não foi possível gerar o PDF', description: (err as Error).message })
+    } finally {
+      setDownloading(false)
+    }
+  }
 
   return (
     <>
-      <PageHeader title="Relatórios" subtitle="Horas do mês e espelho de ponto por funcionário" />
+      <PageHeader title="Relatórios" subtitle="Espelho de ponto e saldo de horas do mês" />
 
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs
-          label="Tipo de relatório"
-          value={tab}
-          onChange={setTab}
-          items={[{ value: 'overtime', label: 'Horas extras' }, { value: 'mirror', label: 'Espelho de ponto' }]}
-        />
-        <div className="flex items-center justify-between rounded-sm border bg-surface sm:justify-start">
+      <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-end">
+        <Field label="Funcionário" className="flex-1 md:max-w-sm">
+          <Select value={empId} onChange={e => setEmpId(e.target.value)}>
+            <option value={ALL}>Todos os funcionários</option>
+            {(team ?? []).map(r => <option key={r.employee.id} value={r.employee.id}>{r.employee.name}</option>)}
+          </Select>
+        </Field>
+        <div className="flex items-center justify-between rounded-sm border bg-surface md:justify-start">
           <IconButton icon={ChevronLeft} label="Mês anterior" onClick={() => setMonth(m => shiftMonth(m, -1))} />
           <span className="min-w-[150px] text-center text-sm font-semibold text-fg" aria-live="polite">{monthLabel(month)}</span>
           <IconButton icon={ChevronRight} label="Próximo mês" onClick={() => setMonth(m => shiftMonth(m, 1))} disabled={month >= current} />
         </div>
+        <Button icon={Download} loading={downloading} disabled={!team?.length} onClick={downloadPdf} className="md:ml-auto">
+          {empId === ALL ? 'Baixar PDF da equipe' : 'Baixar PDF'}
+        </Button>
       </div>
 
-      {tab === 'overtime' ? <OvertimeReport month={month} /> : <MirrorReport month={month} />}
+      {empId === ALL
+        ? <TeamView month={month} team={team} error={teamError} onRetry={loadTeam} onOpen={setEmpId} />
+        : <MirrorView month={month} employeeId={empId} />}
     </>
   )
 }
 
-/* ---------------- Horas extras ---------------- */
+/* ---------------- Todos os funcionários ---------------- */
 
-function OvertimeReport({ month }: { month: string }) {
-  const [rows, setRows]   = useState<OvertimeRow[] | null>(null)
-  const [error, setError] = useState<string | false>(false)
-  const [query, setQuery] = useState('')
+function TeamView({ month, team, error, onRetry, onOpen }: {
+  month: string
+  team: TeamRow[] | null
+  error: string | false
+  onRetry: () => void
+  onOpen: (id: string) => void
+}) {
+  const [filter, setFilter] = useState<BalanceFilter>('all')
+  const [query, setQuery]   = useState('')
   const enterRow  = useEnterOnce()
   const enterItem = useEnterOnce()
 
-  const load = useCallback(async () => {
-    setRows(null)
-    setError(false)
-    try {
-      const data = await apiFetch<{ employees: OvertimeRow[] }>(`/api/reports/overtime?month=${month}`)
-      setRows(data.employees)
-    } catch (err) {
-      setError((err as Error).message || 'erro desconhecido')
+  const counts = useMemo(() => {
+    const list = team ?? []
+    return {
+      all: list.length,
+      overtime: list.filter(r => (r.summary.balance_hours ?? 0) > 0).length,
+      deficit: list.filter(r => (r.summary.balance_hours ?? 0) < 0).length,
     }
-  }, [month])
-
-  useEffect(() => { load() }, [load])
+  }, [team])
 
   const visible = useMemo(() => {
     const q = normalize(query)
-    return (rows ?? []).filter(r => !q || normalize(r.name).includes(q) || normalize(r.department).includes(q))
-  }, [rows, query])
-
-  const withOvertime = (rows ?? []).filter(r => r.overtime_hours > 0).length
+    return (team ?? []).filter(r => {
+      const b = r.summary.balance_hours ?? 0
+      return (filter === 'all' || (filter === 'overtime' ? b > 0 : b < 0))
+        && (!q || normalize(r.employee.name).includes(q) || normalize(r.employee.department).includes(q))
+    })
+  }, [team, filter, query])
 
   if (error) {
     return (
       <Card>
-        <EmptyState tone="danger" icon={AlertTriangle} title="Não foi possível carregar o relatório" description={`Detalhe: ${error}`} action={<Button variant="secondary" icon={RefreshCw} onClick={load}>Tentar de novo</Button>} />
+        <EmptyState tone="danger" icon={AlertTriangle} title="Não foi possível carregar o relatório" description={`Detalhe: ${error}`} action={<Button variant="secondary" icon={RefreshCw} onClick={onRetry}>Tentar de novo</Button>} />
+      </Card>
+    )
+  }
+
+  if (team && team.length === 0) {
+    return (
+      <Card>
+        <EmptyState icon={Users} title="Nenhum funcionário que bate ponto" description="Cadastre a equipe para ver o espelho de ponto." action={<Link href="/employees" className={buttonClasses('secondary')}>Ir para Equipe</Link>} />
       </Card>
     )
   }
 
   return (
     <div className="space-y-3">
-      {rows && rows.length > 0 && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <SearchInput value={query} onChange={setQuery} placeholder="Buscar funcionário" label="Buscar no relatório" />
-          <p className="text-sm text-muted sm:shrink-0">{plural(withOvertime, 'pessoa com hora extra', 'pessoas com hora extra')}</p>
-        </div>
-      )}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <SearchInput value={query} onChange={setQuery} placeholder="Buscar funcionário" label="Buscar no relatório" />
+      </div>
+      <ChipRow label="Filtrar por saldo">
+        <Chip active={filter === 'all'} count={counts.all} onClick={() => setFilter('all')}>Todos</Chip>
+        <Chip active={filter === 'overtime'} count={counts.overtime} onClick={() => setFilter('overtime')}>Com horas extras</Chip>
+        <Chip active={filter === 'deficit'} count={counts.deficit} onClick={() => setFilter('deficit')}>Devendo horas</Chip>
+      </ChipRow>
+
       <Card className="overflow-hidden">
-        {!rows ? (
+        {!team ? (
           <ListSkeleton />
-        ) : rows.length === 0 ? (
-          <EmptyState icon={CalendarX} title={`Sem dados em ${monthLabel(month).toLowerCase()}`} description="O relatório aparece quando houver batidas registradas no mês." />
         ) : visible.length === 0 ? (
-          <EmptyState icon={SearchX} title="Nada encontrado" action={<Button variant="secondary" onClick={() => setQuery('')}>Limpar busca</Button>} />
+          <EmptyState icon={SearchX} title="Ninguém neste filtro" description={`Em ${monthLabel(month).toLowerCase()}.`} action={<Button variant="secondary" onClick={() => { setFilter('all'); setQuery('') }}>Ver todos</Button>} />
         ) : (
           <>
             <table className="hidden w-full text-sm md:table">
               <thead>
                 <tr className="border-b bg-surface-2 text-xs font-semibold uppercase tracking-wide text-subtle">
                   <th className="px-4 py-3 text-left">Funcionário</th>
+                  <th className="px-4 py-3 text-right">Dias</th>
                   <th className="px-4 py-3 text-right">Trabalhadas</th>
                   <th className="px-4 py-3 text-right">Previstas</th>
-                  <th className="px-4 py-3 text-right">Horas extras</th>
+                  <th className="px-4 py-3 text-right">Saldo</th>
+                  <th className="w-10" />
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {visible.map((r, i) => (
-                  <motion.tr key={r.employee_id} {...enterRow(r.employee_id, i)}>
+                  <motion.tr key={r.employee.id} {...enterRow(r.employee.id, i)} onClick={() => onOpen(r.employee.id)} className="cursor-pointer transition-colors hover:bg-surface-2/60">
                     <td className="px-4 py-3">
-                      <p className="font-medium text-fg">{r.name}</p>
-                      <p className="text-xs text-subtle">{r.department || '—'}</p>
+                      <button type="button" onClick={() => onOpen(r.employee.id)} className="flex min-h-[44px] items-center text-left font-medium text-fg hover:text-primary">{r.employee.name}</button>
+                      <p className="text-xs text-subtle">{r.employee.department || '—'}</p>
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums text-fg">{hours(r.total_worked_hours)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-muted">{hours(r.expected_hours)}</td>
-                    <td className="px-4 py-3 text-right"><OvertimeValue value={r.overtime_hours} /></td>
+                    <td className="px-4 py-3 text-right tabular-nums text-muted">{r.summary.days_worked}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-fg">{hm(r.summary.total_worked_hours)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-muted">{hm(r.summary.expected_hours)}</td>
+                    <td className="px-4 py-3 text-right"><BalanceValue value={r.summary.balance_hours ?? 0} /></td>
+                    <td className="pr-3 text-subtle"><Go className="h-4 w-4" aria-hidden /></td>
                   </motion.tr>
                 ))}
               </tbody>
@@ -144,14 +197,14 @@ function OvertimeReport({ month }: { month: string }) {
 
             <ul className="divide-y md:hidden">
               {visible.map((r, i) => (
-                <motion.li key={r.employee_id} {...enterItem(r.employee_id, i)} className="flex items-center gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-fg">{r.name}</p>
-                    <p className="text-xs tabular-nums text-subtle">
-                      {hours(r.total_worked_hours)} de {hours(r.expected_hours)}{r.department ? ` · ${r.department}` : ''}
-                    </p>
-                  </div>
-                  <OvertimeValue value={r.overtime_hours} />
+                <motion.li key={r.employee.id} {...enterItem(r.employee.id, i)}>
+                  <button type="button" onClick={() => onOpen(r.employee.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-fg">{r.employee.name}</span>
+                      <span className="block text-xs tabular-nums text-subtle">{hm(r.summary.total_worked_hours)} de {hm(r.summary.expected_hours)} · {plural(r.summary.days_worked, 'dia', 'dias')}</span>
+                    </span>
+                    <BalanceValue value={r.summary.balance_hours ?? 0} />
+                  </button>
                 </motion.li>
               ))}
             </ul>
@@ -162,141 +215,96 @@ function OvertimeReport({ month }: { month: string }) {
   )
 }
 
-function OvertimeValue({ value }: { value: number }) {
-  if (value <= 0) return <span className="text-sm text-subtle">—</span>
-  return <span className="rounded-full bg-warning-soft px-2.5 py-1 text-sm font-bold tabular-nums text-warning-soft-fg">+{hours(value)}</span>
+function BalanceValue({ value }: { value: number }) {
+  if (value === 0) return <span className="text-sm text-subtle">0h00</span>
+  return (
+    <span className={clsx('rounded-full px-2.5 py-1 text-sm font-bold tabular-nums', value > 0 ? 'bg-success-soft text-success-soft-fg' : 'bg-danger-soft text-danger-soft-fg')}>
+      {value > 0 ? '+' : '−'}{hm(value)}
+    </span>
+  )
 }
 
-/* ---------------- Espelho de ponto ---------------- */
+/* ---------------- Um funcionário ---------------- */
 
-function MirrorReport({ month }: { month: string }) {
-  const [employees, setEmployees] = useState<Pick<Employee, 'id' | 'name'>[] | null>(null)
-  const [empId, setEmpId]   = useState('')
+function MirrorView({ month, employeeId }: { month: string; employeeId: string }) {
   const [mirror, setMirror] = useState<Mirror | null>(null)
-  const [loading, setLoading] = useState(false)
   const [error, setError]   = useState<string | false>(false)
-  const [downloading, setDownloading] = useState(false)
-  const toast = useToast()
-
-  useEffect(() => {
-    supabase.from('employees').select('id, name').eq('is_active', true).eq('tracks_time', true).order('name').then(({ data, error }) => {
-      if (error) { setError(error.message); setEmployees([]); return }
-      setEmployees(data ?? [])
-      if (data?.[0]) setEmpId(id => id || data[0].id)
-    })
-  }, [])
 
   const load = useCallback(async () => {
-    if (!empId) return
-    setLoading(true)
-    setError(false)
+    setMirror(null); setError(false)
     try {
-      setMirror(await apiFetch<Mirror>(`/api/reports/mirror?employee_id=${empId}&month=${month}`))
+      setMirror(await apiFetch<Mirror>(`/api/reports/mirror?employee_id=${employeeId}&month=${month}`))
     } catch (err) {
-      setMirror(null)
       setError((err as Error).message || 'erro desconhecido')
-    } finally {
-      setLoading(false)
     }
-  }, [empId, month])
+  }, [employeeId, month])
 
   useEffect(() => { load() }, [load])
 
-  async function downloadPdf() {
-    setDownloading(true)
-    try {
-      const { blob, filename } = await apiDownloadBlob(`/api/reports/mirror/pdf?employee_id=${empId}&month=${month}`)
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = filename
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      URL.revokeObjectURL(url)
-      toast({ title: 'PDF baixado', description: filename })
-    } catch (err) {
-      toast({ tone: 'error', title: 'Não foi possível gerar o PDF', description: (err as Error).message })
-    } finally {
-      setDownloading(false)
-    }
-  }
-
-  if (employees && employees.length === 0 && !error) {
+  if (error) {
     return (
       <Card>
-        <EmptyState icon={Users} title="Nenhum funcionário ativo" description="Cadastre a equipe para gerar o espelho de ponto." action={<Link href="/employees" className={buttonClasses('secondary')}>Ir para Equipe</Link>} />
+        <EmptyState tone="danger" icon={AlertTriangle} title="Não foi possível carregar o espelho" description={`Detalhe: ${error}`} action={<Button variant="secondary" icon={RefreshCw} onClick={load}>Tentar de novo</Button>} />
       </Card>
     )
   }
+  if (!mirror) {
+    return (
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        {[0, 1, 2, 3].map(i => <Card key={i} className="space-y-2 p-4"><Skeleton className="h-3 w-2/3" /><Skeleton className="h-7 w-1/2" /></Card>)}
+      </div>
+    )
+  }
 
-  const days = mirror ? Object.entries(mirror.days).sort(([a], [b]) => a.localeCompare(b)) : []
-  const balance = mirror?.summary.balance_label ?? ''
+  const days = Object.entries(mirror.days).sort(([a], [b]) => a.localeCompare(b))
+  const balance = mirror.summary.balance_hours ?? 0
+  const adjusted = days.some(([, d]) => d.records.some(r => r.adjusted))
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <Field label="Funcionário" className="flex-1 sm:max-w-sm">
-          <Select value={empId} onChange={e => setEmpId(e.target.value)} disabled={!employees}>
-            {(employees ?? []).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-          </Select>
-        </Field>
-        <Button icon={Download} loading={downloading} disabled={!empId || !mirror} onClick={downloadPdf}>Baixar PDF</Button>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        <SummaryBox label="Dias trabalhados" value={String(mirror.summary.days_worked)} />
+        <SummaryBox label="Horas trabalhadas" value={hm(mirror.summary.total_worked_hours)} />
+        <SummaryBox label="Horas previstas" value={hm(mirror.summary.expected_hours)} />
+        <SummaryBox
+          label={balance >= 0 ? 'Horas extras' : 'Horas devendo'}
+          value={`${balance > 0 ? '+' : balance < 0 ? '−' : ''}${hm(balance)}`}
+          className={balance > 0 ? 'text-success' : balance < 0 ? 'text-danger' : undefined}
+        />
       </div>
 
-      {error ? (
-        <Card>
-          <EmptyState tone="danger" icon={AlertTriangle} title="Não foi possível carregar o espelho" description={`Detalhe: ${error}`} action={<Button variant="secondary" icon={RefreshCw} onClick={load}>Tentar de novo</Button>} />
-        </Card>
-      ) : loading || !mirror ? (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-          {[0, 1, 2, 3].map(i => <Card key={i} className="space-y-2 p-4"><Skeleton className="h-3 w-2/3" /><Skeleton className="h-7 w-1/2" /></Card>)}
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-            <Summary label="Dias trabalhados" value={String(mirror.summary.days_worked)} />
-            <Summary label="Horas trabalhadas" value={hours(mirror.summary.total_worked_hours)} />
-            <Summary label="Horas previstas" value={hours(mirror.summary.expected_hours)} />
-            <Summary
-              label="Saldo do mês"
-              value={balance.replace('.', ',')}
-              className={balance.startsWith('+') ? 'text-success' : balance.startsWith('-') ? 'text-danger' : undefined}
-            />
-          </div>
-
-          <Card className="overflow-hidden">
-            {days.length === 0 ? (
-              <EmptyState icon={CalendarX} title={`Nenhuma batida em ${monthLabel(month).toLowerCase()}`} />
-            ) : (
-              <ul className="divide-y">
-                <li className="hidden grid-cols-[180px_1fr_100px] gap-4 bg-surface-2 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-subtle md:grid">
-                  <span>Data</span><span>Batidas</span><span className="text-right">Horas</span>
-                </li>
-                {days.map(([date, day]) => {
-                  const label = new Date(date + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })
-                  return (
-                    <li key={date} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 px-4 py-3 text-sm md:grid-cols-[180px_1fr_100px] md:items-center">
-                      <span className="font-medium capitalize text-fg">{label}</span>
-                      <span className="text-right font-semibold tabular-nums text-fg md:order-last">
-                        {day.worked_minutes ? hours(day.worked_minutes / 60) : '—'}
-                      </span>
-                      <span className="col-span-2 tabular-nums text-muted md:col-span-1">
-                        {day.records.map(r => formatTime(r.recorded_at)).join('  ·  ') || 'Sem batidas'}
-                      </span>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </Card>
-        </>
-      )}
+      <Card className="overflow-hidden">
+        {days.length === 0 ? (
+          <EmptyState icon={CalendarX} title={`Nenhuma batida em ${monthLabel(month).toLowerCase()}`} />
+        ) : (
+          <ul className="divide-y">
+            <li className="hidden grid-cols-[180px_1fr_100px] gap-4 bg-surface-2 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-subtle md:grid">
+              <span>Data</span><span>Batidas</span><span className="text-right">Horas</span>
+            </li>
+            {days.map(([date, day]) => (
+              <li key={date} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 px-4 py-3 text-sm md:grid-cols-[180px_1fr_100px] md:items-center">
+                <span className="font-medium capitalize text-fg">
+                  {new Date(date + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}
+                </span>
+                <span className="text-right font-semibold tabular-nums text-fg md:order-last">{day.worked_minutes ? hm(day.worked_minutes / 60) : '—'}</span>
+                <span className="col-span-2 tabular-nums text-muted md:col-span-1">
+                  {day.records.map((r, i) => (
+                    <span key={i} className={r.adjusted ? 'font-medium text-primary' : undefined}>
+                      {i > 0 && '  ·  '}{formatTime(r.recorded_at)}{r.adjusted && '*'}
+                    </span>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      {adjusted && <p className="text-xs text-subtle">* horário de uma correção aprovada. A batida original continua guardada no sistema.</p>}
     </div>
   )
 }
 
-function Summary({ label, value, className }: { label: string; value: string; className?: string }) {
+function SummaryBox({ label, value, className }: { label: string; value: string; className?: string }) {
   return (
     <Card className="p-3 sm:p-4">
       <p className="text-xs font-medium text-muted">{label}</p>
