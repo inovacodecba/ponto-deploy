@@ -1,0 +1,319 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import jsQR from 'jsqr'
+import { AlertTriangle, Camera, CheckCircle2, Clock, Loader2, LogIn, LogOut, MapPin, QrCode, X, XCircle } from 'lucide-react'
+import { supabase } from '@/lib/supabase'
+import { apiFetch } from '@/lib/api'
+import { formatTime, todayLabel } from '@/lib/format'
+import { spring } from '@/lib/motion'
+import { Badge, Button, Card, Field, IconButton, Input } from '@/components/ui'
+import { Alert, AuthCard, PasswordInput } from '@/components/layout/AuthCard'
+
+interface TodayRecord { id: string; recorded_at: string; punch_type: string; locations?: { name: string } | null }
+interface PunchResult { success: boolean; status?: string; message: string; recordedAt?: string; locationName?: string; protocol?: string }
+
+const PUNCH_LABEL: Record<string, string> = {
+  entry: 'Entrada', exit: 'Saída', break_start: 'Saída para intervalo', break_end: 'Volta do intervalo', auto: 'Ponto',
+}
+
+export default function PontoPage() {
+  const [state, setState] = useState<'loading' | 'login' | 'ready'>('loading')
+  const [name, setName]   = useState('')
+
+  const loadMe = useCallback(async () => {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) { setState('login'); return }
+    const { data } = await supabase.from('employees').select('name').eq('id', session.user.id).maybeSingle()
+    setName((data?.name ?? session.user.user_metadata?.name ?? '').split(' ')[0])
+    setState('ready')
+  }, [])
+
+  useEffect(() => { loadMe() }, [loadMe])
+
+  if (state === 'loading') {
+    return <div role="status" aria-label="Carregando" className="flex min-h-dvh items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden /></div>
+  }
+  if (state === 'login') return <EmployeeLogin onDone={loadMe} />
+  return <PunchHome firstName={name} onSignOut={async () => { await supabase.auth.signOut(); setState('login') }} />
+}
+
+/* ---------------- Entrar ---------------- */
+
+function EmployeeLogin({ onDone }: { onDone: () => void }) {
+  const [email, setEmail]       = useState('')
+  const [password, setPassword] = useState('')
+  const [loading, setLoading]   = useState(false)
+  const [error, setError]       = useState('')
+  const [info, setInfo]         = useState('')
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setLoading(true); setError(''); setInfo('')
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+    setLoading(false)
+    if (error) { setError('E-mail ou senha incorretos.'); return }
+    onDone()
+  }
+
+  async function forgot() {
+    if (!email.trim()) { setError('Digite seu e-mail acima para receber o link.'); return }
+    setError('')
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/auth/callback` })
+    if (error) setError(error.message)
+    else setInfo('Enviamos um link para criar sua senha. Abra o e-mail neste celular.')
+  }
+
+  return (
+    <AuthCard title="Bater ponto" subtitle="Entre com o e-mail e a senha da sua conta.">
+      {error && <Alert tone="danger">{error}</Alert>}
+      {info && <Alert tone="success">{info}</Alert>}
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="E-mail">
+          <Input type="email" inputMode="email" autoComplete="email" autoCapitalize="none" required value={email} onChange={e => setEmail(e.target.value)} />
+        </Field>
+        <Field label="Senha">
+          <PasswordInput autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} />
+        </Field>
+        <Button type="submit" icon={LogIn} block loading={loading}>Entrar</Button>
+      </form>
+      <Button variant="ghost" block className="mt-2" onClick={forgot}>Esqueci ou ainda não tenho senha</Button>
+    </AuthCard>
+  )
+}
+
+/* ---------------- Tela principal ---------------- */
+
+function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () => void }) {
+  const [records, setRecords]   = useState<TodayRecord[] | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const [sending, setSending]   = useState(false)
+  const [result, setResult]     = useState<PunchResult | null>(null)
+
+  const loadToday = useCallback(async () => {
+    try {
+      const data = await apiFetch<{ records: TodayRecord[] }>('/api/time-records/today')
+      setRecords(data.records)
+    } catch {
+      setRecords([])
+    }
+  }, [])
+
+  useEffect(() => { loadToday() }, [loadToday])
+
+  const hour = new Date().getHours()
+  const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite'
+
+  async function onScanned(raw: string) {
+    setScanning(false)
+    setSending(true)
+    try {
+      let payload: { locationId?: string; token?: string }
+      try { payload = JSON.parse(raw) } catch { throw new Error('Este QR Code não é do Ponto Code.') }
+      if (!payload.locationId || !payload.token) throw new Error('Este QR Code não é do Ponto Code.')
+
+      const gps = await getPosition()
+      const res = await apiFetch<PunchResult>('/api/time-records/punch', {
+        method: 'POST',
+        body: JSON.stringify({
+          qrToken: payload.token,
+          locationId: payload.locationId,
+          deviceId: deviceId(),
+          deviceOs: /iphone|ipad|ipod/i.test(navigator.userAgent) ? 'ios' : 'android',
+          appVersion: 'web-1.0',
+          gps,
+        }),
+      })
+      setResult(res)
+      if ('vibrate' in navigator) navigator.vibrate([0, 80, 40, 80])
+      loadToday()
+    } catch (err) {
+      setResult({ success: false, message: (err as Error).message })
+      if ('vibrate' in navigator) navigator.vibrate(300)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-8 pt-[calc(1rem+env(safe-area-inset-top))]">
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-fg">{firstName ? `${greeting}, ${firstName}` : greeting}</h1>
+          <p className="mt-1 text-sm text-muted">{todayLabel()}</p>
+        </div>
+        <IconButton icon={LogOut} label="Sair" onClick={onSignOut} />
+      </header>
+
+      <button
+        type="button"
+        onClick={() => { setResult(null); setScanning(true) }}
+        disabled={sending}
+        className="mt-8 flex aspect-square w-full flex-col items-center justify-center gap-4 rounded-xl bg-primary text-primary-fg shadow-lg transition-transform active:scale-[0.98] disabled:opacity-70 motion-reduce:active:scale-100"
+      >
+        {sending ? <Loader2 className="h-16 w-16 animate-spin" aria-hidden /> : <QrCode className="h-20 w-20" aria-hidden />}
+        <span className="text-2xl font-bold">{sending ? 'Registrando…' : 'Bater ponto'}</span>
+        <span className="text-sm opacity-90">Aponte a câmera para o QR Code do local</span>
+      </button>
+
+      <Card as="section" className="mt-6" aria-labelledby="today-title">
+        <h2 id="today-title" className="border-b px-4 py-3 font-semibold text-fg">Suas batidas de hoje</h2>
+        {!records ? (
+          <p className="px-4 py-6 text-center text-sm text-muted">Carregando…</p>
+        ) : records.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm text-muted">Nenhuma batida hoje ainda.</p>
+        ) : (
+          <ul className="divide-y">
+            {records.map(r => (
+              <li key={r.id} className="flex items-center gap-3 px-4 py-3">
+                <Clock className="h-5 w-5 shrink-0 text-subtle" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-fg">{PUNCH_LABEL[r.punch_type] ?? 'Ponto'}</p>
+                  {r.locations?.name && <p className="truncate text-xs text-subtle">{r.locations.name}</p>}
+                </div>
+                <time dateTime={r.recorded_at} className="text-sm font-bold tabular-nums text-fg">{formatTime(r.recorded_at)}</time>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      {scanning && <Scanner onResult={onScanned} onClose={() => setScanning(false)} />}
+      <ResultSheet result={result} onClose={() => setResult(null)} />
+    </main>
+  )
+}
+
+/* ---------------- Leitor de QR Code ---------------- */
+
+function Scanner({ onResult, onClose }: { onResult: (data: string) => void; onClose: () => void }) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const [error, setError] = useState('')
+  const done = useRef(false)
+
+  useEffect(() => {
+    let stream: MediaStream | undefined
+    let raf = 0
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+
+    async function start() {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+      } catch {
+        setError('Não foi possível abrir a câmera. Permita o acesso à câmera para este site e tente de novo.')
+        return
+      }
+      const video = videoRef.current
+      if (!video) return
+      video.srcObject = stream
+      await video.play().catch(() => {})
+      const tick = () => {
+        if (done.current) return
+        if (video.readyState === video.HAVE_ENOUGH_DATA && ctx) {
+          const w = video.videoWidth, h = video.videoHeight
+          const scale = Math.min(1, 640 / Math.max(w, h))
+          canvas.width = Math.round(w * scale)
+          canvas.height = Math.round(h * scale)
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+          const img = ctx.getImageData(0, 0, canvas.width, canvas.height)
+          const code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' })
+          if (code?.data) {
+            done.current = true
+            onResult(code.data)
+            return
+          }
+        }
+        raf = requestAnimationFrame(tick)
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    start()
+    return () => {
+      cancelAnimationFrame(raf)
+      stream?.getTracks().forEach(t => t.stop())
+    }
+  }, [onResult])
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Ler QR Code" className="fixed inset-0 z-overlay flex flex-col bg-black">
+      <video ref={videoRef} playsInline muted className="absolute inset-0 h-full w-full object-cover" />
+      <div className="relative flex items-center justify-between px-4 pt-[calc(1rem+env(safe-area-inset-top))]">
+        <p className="text-base font-semibold text-white">Aponte para o QR Code</p>
+        <button type="button" onClick={onClose} aria-label="Fechar câmera" className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-black/50 text-white">
+          <X className="h-6 w-6" aria-hidden />
+        </button>
+      </div>
+      <div className="relative flex flex-1 items-center justify-center">
+        {error ? (
+          <div className="mx-6 rounded-md bg-surface p-5 text-center">
+            <Camera className="mx-auto mb-3 h-8 w-8 text-danger" aria-hidden />
+            <p className="text-sm text-fg">{error}</p>
+            <Button variant="secondary" className="mt-4" onClick={onClose}>Voltar</Button>
+          </div>
+        ) : (
+          <div className="h-64 w-64 rounded-lg border-4 border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" aria-hidden />
+        )}
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- Resultado ---------------- */
+
+function ResultSheet({ result, onClose }: { result: PunchResult | null; onClose: () => void }) {
+  const ok = result?.success
+  const warn = ok && result?.status === 'suspicious'
+  return (
+    <AnimatePresence>
+      {result && (
+        <div className="fixed inset-0 z-overlay flex items-end justify-center sm:items-center">
+          <motion.div className="absolute inset-0 bg-overlay/50" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} aria-hidden />
+          <motion.div
+            role="dialog" aria-modal="true" aria-label="Resultado"
+            initial={{ y: '100%' }} animate={{ y: 0, transition: spring }} exit={{ y: '100%' }}
+            className="relative w-full max-w-md rounded-t-xl bg-surface px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-6 text-center shadow-lg sm:rounded-xl"
+          >
+            {ok
+              ? (warn ? <AlertTriangle className="mx-auto h-14 w-14 text-warning" aria-hidden /> : <CheckCircle2 className="mx-auto h-14 w-14 text-success" aria-hidden />)
+              : <XCircle className="mx-auto h-14 w-14 text-danger" aria-hidden />}
+            <h2 className="mt-3 text-xl font-bold text-fg">{ok ? (warn ? 'Ponto registrado com aviso' : 'Ponto registrado!') : 'Ponto não registrado'}</h2>
+            <p className="mt-1 text-sm text-muted">{result.message}</p>
+            {ok && result.recordedAt && (
+              <div className="mt-4 space-y-2 rounded-sm bg-surface-2 p-3 text-left text-sm">
+                <p className="flex justify-between"><span className="text-muted">Horário</span><span className="font-bold tabular-nums text-fg">{formatTime(result.recordedAt)}</span></p>
+                {result.locationName && <p className="flex justify-between gap-3"><span className="text-muted">Local</span><span className="flex items-center gap-1 truncate font-medium text-fg"><MapPin className="h-4 w-4" aria-hidden />{result.locationName}</span></p>}
+                {result.protocol && <p className="flex justify-between"><span className="text-muted">Comprovante</span><Badge>{result.protocol}</Badge></p>}
+              </div>
+            )}
+            <Button block className="mt-5" onClick={onClose}>OK</Button>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  )
+}
+
+/* ---------------- Utilidades ---------------- */
+
+function deviceId() {
+  const key = 'pc:device-id'
+  let id = localStorage.getItem(key)
+  if (!id) {
+    id = `web-${crypto.randomUUID()}`
+    localStorage.setItem(key, id)
+  }
+  return id
+}
+
+function getPosition(): Promise<{ latitude: number; longitude: number; accuracy: number } | undefined> {
+  return new Promise(resolve => {
+    if (!navigator.geolocation) return resolve(undefined)
+    navigator.geolocation.getCurrentPosition(
+      p => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy || 100 }),
+      () => resolve(undefined),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    )
+  })
+}

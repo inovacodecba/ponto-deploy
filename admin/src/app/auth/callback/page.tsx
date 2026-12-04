@@ -58,8 +58,7 @@ export default function AuthCallbackPage() {
     // Funcionário comum usa o app do celular, não o painel
     const { data: me } = await supabase.from('employees').select('role').eq('id', data.user.id).maybeSingle()
     if (me?.role === 'employee') {
-      await supabase.auth.signOut()
-      setUseApp(true)
+      router.push('/ponto')
       return
     }
     router.push('/dashboard')

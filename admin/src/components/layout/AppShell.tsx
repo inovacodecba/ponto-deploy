@@ -63,7 +63,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener(PENDING_CHANGED, refresh)
   }, [ready, pathname])
 
-  if (access === 'denied') return <NoAccess />
+  if (access === 'denied') {
+    // Funcionário comum bate ponto pela página /ponto
+    if (typeof window !== 'undefined') window.location.replace('/ponto')
+    return <NoAccess />
+  }
 
   if (!ready) {
     return (
