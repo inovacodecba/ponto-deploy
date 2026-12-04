@@ -54,7 +54,7 @@ export default function AdjustmentsPage() {
     setError(false)
     const { data, error } = await supabase
       .from('time_adjustments')
-      .select('*, employees(name, department)')
+      .select('*, employees!time_adjustments_employee_id_fkey(name, department)')
       .eq('status', s)
       .order('created_at', { ascending: false })
       .limit(100)
@@ -88,9 +88,10 @@ export default function AdjustmentsPage() {
     if (!ok) return
 
     setBusyId(adj.id)
+    const { data: { session } } = await supabase.auth.getSession()
     const { data, error } = await supabase
       .from('time_adjustments')
-      .update({ status: decision, review_note: note.trim() || null, reviewed_at: new Date().toISOString() })
+      .update({ status: decision, review_note: note.trim() || null, reviewed_at: new Date().toISOString(), reviewed_by: session?.user.id ?? null })
       .eq('id', adj.id)
       .select('id')
     setBusyId(null)

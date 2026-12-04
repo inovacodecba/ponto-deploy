@@ -40,6 +40,18 @@ export default function DashboardPage() {
   const [pending, setPending]       = useState(0)
   const [query, setQuery]           = useState('')
   const [filter, setFilter]         = useState<Filter>('all')
+  const [firstName, setFirstName] = useState('')
+  useEffect(() => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!session) return
+      const { data } = await supabase.from('employees').select('name').eq('id', session.user.id).maybeSingle()
+      const name = data?.name ?? (session.user.user_metadata?.name as string | undefined) ?? ''
+      setFirstName(name.split(' ')[0] ?? '')
+    })
+  }, [])
+  const hour = new Date().getHours()
+  const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite'
+
   const [view, setView] = usePersistentState<View>('dashboard-view', { summary: true, department: true, location: true })
 
   const load = useCallback(async () => {
@@ -106,7 +118,7 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader
-        title="Painel do dia"
+        title={firstName ? `${greeting}, ${firstName}` : 'Painel do dia'}
         subtitle={todayLabel()}
         actions={
           <IconButton
