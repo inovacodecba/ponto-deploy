@@ -44,12 +44,15 @@ router.get('/companies', requirePlatformAdmin, async (_req: Request, res: Respon
     supabase.from('companies').select('id, name, cnpj, is_active, created_at').order('created_at', { ascending: false }),
     supabase.from('employees').select('id, company_id, name, role, is_active'),
   ])
+  // O dono da plataforma não aparece como parte da equipe de nenhuma empresa
+  const { data: owners } = await supabase.from('platform_admins').select('user_id')
+  const ownerIds = new Set((owners ?? []).map(o => o.user_id))
   if (companiesRes.error || employeesRes.error) {
     res.status(500).json({ error: 'Erro ao buscar empresas' })
     return
   }
 
-  const employees = employeesRes.data ?? []
+  const employees = (employeesRes.data ?? []).filter(e => !ownerIds.has(e.id))
   const adminIds = employees.filter(e => e.role === 'admin').map(e => e.id)
 
   // E-mail e se já criou a senha (convite aceito) ficam no Auth

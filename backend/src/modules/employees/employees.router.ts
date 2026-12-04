@@ -31,13 +31,18 @@ router.get('/', requireAuth, requireRole('manager', 'admin'), async (req: Reques
     return
   }
 
+  // O dono da plataforma não aparece na equipe das empresas
+  const { data: owners } = await supabase.from('platform_admins').select('user_id')
+  const ownerIds = new Set((owners ?? []).map(o => o.user_id))
+  const team = (data ?? []).filter(e => !ownerIds.has(e.id))
+
   // "Já entrou alguma vez" fica no Auth; só devolve a informação das pessoas desta empresa
-  const ids = new Set((data ?? []).map(e => e.id))
+  const ids = new Set(team.map(e => e.id))
   const signedIn = new Set<string>()
   const { data: authList } = await supabase.auth.admin.listUsers({ perPage: 1000 })
   for (const u of authList?.users ?? []) if (ids.has(u.id) && u.last_sign_in_at) signedIn.add(u.id)
 
-  res.json({ employees: (data ?? []).map(e => ({ ...e, has_access: signedIn.has(e.id) })) })
+  res.json({ employees: team.map(e => ({ ...e, has_access: signedIn.has(e.id) })) })
 })
 
 // POST /employees/:id/send-access — e-mail para a pessoa criar (ou trocar) a senha
