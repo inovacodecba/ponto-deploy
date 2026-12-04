@@ -53,11 +53,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ready) return
     const refresh = () =>
-      supabase
-        .from('time_adjustments')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'pending')
-        .then(({ count }) => setPending(count ?? 0))
+      Promise.all([
+        supabase.from('time_adjustments').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+        supabase.from('justifications').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+      ]).then(([a, j]) => setPending((a.count ?? 0) + (j.count ?? 0)))
     refresh()
     window.addEventListener(PENDING_CHANGED, refresh)
     return () => window.removeEventListener(PENDING_CHANGED, refresh)

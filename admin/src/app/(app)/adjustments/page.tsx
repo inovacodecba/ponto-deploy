@@ -9,6 +9,7 @@ import { formatDateTime } from '@/lib/format'
 import { ease, useEnterOnce } from '@/lib/motion'
 import type { TimeAdjustment } from '@/types'
 import { PENDING_CHANGED } from '@/components/layout/AppShell'
+import { JustificationsReview } from './justifications'
 import {
   Avatar, Badge, Button, Card, EmptyState, Field, ListSkeleton, PageHeader, SearchInput, Tabs, Textarea,
   useConfirm, useToast, type Tone,
@@ -29,6 +30,33 @@ const TYPE: Record<TimeAdjustment['adjustment_type'], string> = {
 }
 
 export default function AdjustmentsPage() {
+  const [mode, setMode] = useState<'adjustments' | 'justifications'>('adjustments')
+  const [justPending, setJustPending] = useState<number | undefined>()
+
+  useEffect(() => {
+    supabase.from('justifications').select('id', { count: 'exact', head: true }).eq('status', 'pending')
+      .then(({ count }) => setJustPending(count ?? 0))
+  }, [mode])
+
+  return (
+    <>
+      <PageHeader title="Ajustes e justificativas" subtitle="Pedidos enviados pelos funcionários" />
+      <Tabs
+        className="mb-4"
+        label="Tipo de pedido"
+        value={mode}
+        onChange={setMode}
+        items={[
+          { value: 'adjustments', label: 'Correções de ponto' },
+          { value: 'justifications', label: 'Justificativas', count: justPending },
+        ]}
+      />
+      {mode === 'adjustments' ? <AdjustmentsList /> : <JustificationsReview onChanged={() => setMode(m => m)} />}
+    </>
+  )
+}
+
+function AdjustmentsList() {
   const [status, setStatus] = useState<Status>('pending')
   const [list, setList]     = useState<TimeAdjustment[] | null>(null)
   const [error, setError]   = useState(false)
@@ -109,7 +137,6 @@ export default function AdjustmentsPage() {
 
   return (
     <>
-      <PageHeader title="Ajustes de ponto" subtitle="Pedidos de correção enviados pelos funcionários" />
 
       <div className="mb-4 space-y-3">
         <Tabs

@@ -8,7 +8,9 @@ import { supabase } from '@/lib/supabase'
 import { apiFetch } from '@/lib/api'
 import { formatTime, monthKey, monthLabel, todayLabel } from '@/lib/format'
 import { spring } from '@/lib/motion'
-import { Badge, Button, Card, Dialog, Field, IconButton, Input } from '@/components/ui'
+import { Badge, Button, Card, Dialog, Field, IconButton, Input, Select, Textarea, useToast } from '@/components/ui'
+import { FileText, Paperclip } from 'lucide-react'
+import { JUST_STATUS, JUSTIFICATIONS_BUCKET, KIND_LABEL, formatDay, type Justification, type JustificationKind } from '@/lib/justifications'
 import { Alert, AuthCard, PasswordInput } from '@/components/layout/AuthCard'
 
 interface TodayRecord { id: string; recorded_at: string; punch_type: string; locations?: { name: string } | null }
@@ -161,11 +163,11 @@ function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () 
       </button>
 
       <Card as="section" className="mt-6" aria-labelledby="today-title">
-        <h2 id="today-title" className="border-b px-4 py-3 font-semibold text-fg">Suas batidas de hoje</h2>
+        <h2 id="today-title" className="border-b px-4 py-3 font-semibold text-fg">Seu ponto hoje</h2>
         {!records ? (
           <p className="px-4 py-6 text-center text-sm text-muted">Carregando…</p>
         ) : records.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-muted">Nenhuma batida hoje ainda.</p>
+          <p className="px-4 py-6 text-center text-sm text-muted">Você ainda não registrou ponto hoje.</p>
         ) : (
           <ul className="divide-y">
             {records.map(r => (
@@ -183,6 +185,7 @@ function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () 
       </Card>
 
       <MonthCard version={monthVersion} />
+      <JustifySection />
 
       {scanning && <Scanner onResult={onScanned} onClose={() => setScanning(false)} />}
       <ResultSheet result={result} onClose={() => setResult(null)} />
@@ -265,6 +268,141 @@ function MonthCard({ version }: { version: number }) {
             </li>
           ))}
         </ul>
+      </Dialog>
+    </Card>
+  )
+}
+
+/* ---------------- Justificativas ---------------- */
+
+const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+function JustifySection() {
+  const [list, setList]       = useState<Justification[] | null>(null)
+  const [open, setOpen]       = useState(false)
+  const [date, setDate]       = useState(localDate())
+  const [kind, setKind]       = useState<JustificationKind>('late')
+  const [reason, setReason]   = useState('')
+  const [file, setFile]       = useState<File | null>(null)
+  const [sending, setSending] = useState(false)
+  const [error, setError]     = useState('')
+  const toast = useToast()
+
+  const load = useCallback(async () => {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) return
+    const { data } = await supabase
+      .from('justifications')
+      .select('*')
+      .eq('employee_id', session.user.id)
+      .order('created_at', { ascending: false })
+      .limit(10)
+    setList((data ?? []) as Justification[])
+  }, [])
+
+  useEffect(() => { load() }, [load])
+
+  function reset() {
+    setDate(localDate()); setKind('late'); setReason(''); setFile(null); setError('')
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (reason.trim().length < 3) { setError('Explique o motivo em poucas palavras.'); return }
+    if (file && file.size > 10 * 1024 * 1024) { setError('O arquivo pode ter no máximo 10 MB.'); return }
+    setSending(true); setError('')
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) throw new Error('Sua sessão expirou. Entre de novo.')
+      const { data: me } = await supabase.from('employees').select('company_id').eq('id', session.user.id).single()
+      if (!me) throw new Error('Cadastro não encontrado.')
+
+      let attachment_path: string | null = null
+      if (file) {
+        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '')
+        const path = `${me.company_id}/${session.user.id}/${crypto.randomUUID()}.${ext}`
+        const up = await supabase.storage.from(JUSTIFICATIONS_BUCKET).upload(path, file, { contentType: file.type || undefined })
+        if (up.error) throw new Error('Não foi possível enviar o arquivo. Use foto (JPG/PNG) ou PDF de até 10 MB.')
+        attachment_path = path
+      }
+
+      const { error } = await supabase.from('justifications').insert({
+        company_id: me.company_id, employee_id: session.user.id, date, kind, reason: reason.trim(), attachment_path,
+      })
+      if (error) throw new Error('Não foi possível enviar a justificativa.')
+
+      toast({ title: 'Justificativa enviada', description: 'Seu gestor vai analisar.' })
+      setOpen(false); reset(); load()
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <Card as="section" className="mt-4 p-4" aria-labelledby="just-title">
+      <h2 id="just-title" className="font-semibold text-fg">Justificativas</h2>
+      <p className="mt-1 text-sm text-muted">Chegou atrasado, faltou ou saiu mais cedo? Explique e anexe o comprovante, como um atestado.</p>
+      <Button variant="secondary" icon={FileText} block className="mt-3" onClick={() => { reset(); setOpen(true) }}>
+        Justificar atraso ou falta
+      </Button>
+
+      {list && list.length > 0 && (
+        <ul className="mt-3 divide-y border-t">
+          {list.map(j => (
+            <li key={j.id} className="flex items-center gap-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-fg">{KIND_LABEL[j.kind]} · <span className="capitalize">{formatDay(j.date)}</span></p>
+                <p className="truncate text-xs text-subtle">{j.review_note ? `Gestor: ${j.review_note}` : j.reason}</p>
+              </div>
+              {j.attachment_path && <Paperclip className="h-4 w-4 shrink-0 text-subtle" aria-label="Com anexo" />}
+              <Badge tone={JUST_STATUS[j.status].tone}>{JUST_STATUS[j.status].label}</Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Justificar atraso ou falta"
+        description="Seu gestor recebe o pedido e responde por aqui."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button type="submit" form="justify-form" loading={sending}>Enviar justificativa</Button>
+          </>
+        }
+      >
+        <form id="justify-form" onSubmit={submit} noValidate className="space-y-4">
+          {error && <Alert tone="danger">{error}</Alert>}
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Dia">
+              <Input type="date" value={date} max={localDate()} onChange={e => setDate(e.target.value)} required />
+            </Field>
+            <Field label="O que aconteceu">
+              <Select value={kind} onChange={e => setKind(e.target.value as JustificationKind)}>
+                {(Object.keys(KIND_LABEL) as JustificationKind[]).map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+              </Select>
+            </Field>
+          </div>
+          <Field label="Motivo" required>
+            <Textarea rows={3} value={reason} onChange={e => setReason(e.target.value)} placeholder="Ex.: consulta médica pela manhã" />
+          </Field>
+          <Field label="Anexo" hint="Opcional. Foto ou PDF de até 10 MB, como um atestado.">
+            <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-sm border border-dashed px-3 py-2 text-sm text-muted hover:bg-surface-2">
+              <Paperclip className="h-5 w-5 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{file ? file.name : 'Tirar foto ou escolher arquivo'}</span>
+              <input
+                type="file"
+                accept="image/*,application/pdf"
+                className="sr-only"
+                onChange={e => setFile(e.target.files?.[0] ?? null)}
+              />
+            </label>
+          </Field>
+        </form>
       </Dialog>
     </Card>
   )
