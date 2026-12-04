@@ -2,11 +2,9 @@
   "name": "ponto-backend",
   "version": "1.0.0",
   "description": "Sistema de Ponto Code Code - API",
-  "main": "dist/server.js",
   "scripts": {
-    "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
-    "build": "tsc",
-    "start": "node dist/server.js"
+    "dev": "ts-node-dev --respawn --transpile-only src/app.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
