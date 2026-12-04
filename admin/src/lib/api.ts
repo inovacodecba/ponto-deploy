@@ -13,8 +13,8 @@ async function authHeaders(): Promise<HeadersInit> {
   return session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
+async function sendRequest(path: string, init: RequestInit) {
+  return fetch(`${API}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -22,6 +22,22 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       ...init.headers,
     },
   })
+}
+
+/** Sessão recusada pelo servidor: tenta renovar; se não der, volta para a tela de login. */
+async function recoverSession() {
+  const { error } = await supabase.auth.refreshSession()
+  if (!error) return true
+  await supabase.auth.signOut({ scope: 'local' })
+  if (typeof window !== 'undefined') {
+    window.location.assign(window.location.pathname.startsWith('/ponto') ? '/ponto' : '/auth')
+  }
+  return false
+}
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let res = await sendRequest(path, init)
+  if (res.status === 401 && (await recoverSession())) res = await sendRequest(path, init)
 
   const json = await res.json().catch(() => null)
   if (!res.ok) throw new Error(json?.error ?? `Erro ${res.status} ao falar com o servidor`)

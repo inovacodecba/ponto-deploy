@@ -107,7 +107,7 @@ function NoAccess() {
           variant="secondary"
           block
           className="mt-5"
-          onClick={async () => { await supabase.auth.signOut(); router.replace('/auth') }}
+          onClick={async () => { await supabase.auth.signOut({ scope: 'local' }); router.replace('/auth') }}
         >
           Sair
         </Button>
@@ -122,7 +122,7 @@ function useSignOut() {
   return async () => {
     const ok = await confirm({ title: 'Sair do painel?', confirmLabel: 'Sair', tone: 'primary' })
     if (!ok) return
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' })
     router.replace('/auth')
   }
 }

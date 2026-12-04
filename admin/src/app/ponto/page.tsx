@@ -36,7 +36,7 @@ export default function PontoPage() {
     return <div role="status" aria-label="Carregando" className="flex min-h-dvh items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden /></div>
   }
   if (state === 'login') return <EmployeeLogin onDone={loadMe} />
-  return <PunchHome firstName={name} onSignOut={async () => { await supabase.auth.signOut(); setState('login') }} />
+  return <PunchHome firstName={name} onSignOut={async () => { await supabase.auth.signOut({ scope: 'local' }); setState('login') }} />
 }
 
 /* ---------------- Entrar ---------------- */
@@ -114,6 +114,7 @@ function PunchHome({ firstName, onSignOut }: { firstName: string; onSignOut: () 
       if (!payload.locationId || !payload.token) throw new Error('Este QR Code não é do Ponto Code.')
 
       const gps = await getPosition()
+      if (!gps) throw new Error('Não foi possível pegar sua localização. Ative a localização do celular e permita o acesso para este site.')
       const res = await apiFetch<PunchResult>('/api/time-records/punch', {
         method: 'POST',
         body: JSON.stringify({

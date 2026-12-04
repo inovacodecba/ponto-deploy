@@ -29,7 +29,7 @@ export async function processPunch(
     .single()
 
   if (locErr || !location) {
-    return { success: false, status: 'rejected', message: 'Local não encontrado ou inativo' }
+    return { success: false, status: 'rejected', message: 'Este QR Code não é de um local da sua empresa, ou o local foi desativado.' }
   }
 
   const loc = location as Location
@@ -49,6 +49,15 @@ export async function processPunch(
   // 4. Validação de geocerca (server-side — não confia no GPS do app sozinho)
   let geofencePassed: boolean | undefined
   let distanceMeters: number | undefined
+
+  // Local com coordenadas exige a localização do celular (sem ela, daria para bater ponto de qualquer lugar)
+  if (!req.gps && loc.latitude && loc.longitude) {
+    return {
+      success: false,
+      status: 'rejected',
+      message: 'Ative a localização do celular e permita o acesso para bater ponto.',
+    }
+  }
 
   if (req.gps && loc.latitude && loc.longitude) {
     const geo = isInsideGeofence(
