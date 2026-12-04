@@ -83,7 +83,7 @@ function employeePage(doc: jsPDF, m: MirrorForPdf, month: string) {
   let hasAdjusted = false
   for (const [date, day] of days) {
     y = ensureSpace(doc, y, 7, () => { y = header(doc, `Espelho de ponto — ${m.employee.name}`, `${monthLabel(month)} (continuação)`); head(); return y })
-    const punches = day.records.map(r => { if (r.adjusted) hasAdjusted = true; return time(r.recorded_at) + (r.adjusted ? '*' : '') }).join('   ')
+    const punches = day.records.length === 0 ? 'Falta' : day.records.map(r => { if (r.adjusted) hasAdjusted = true; return time(r.recorded_at) + (r.adjusted ? '*' : '') }).join('   ')
     doc.setFontSize(9.5)
     doc.text(dayLabel(date), M, y)
     doc.text(doc.splitTextToSize(punches, W - 32 - 22)[0] ?? '', M + 32, y)

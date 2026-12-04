@@ -42,7 +42,12 @@ router.get('/', requireAuth, requireRole('manager', 'admin'), async (req: Reques
   const { data: authList } = await supabase.auth.admin.listUsers({ perPage: 1000 })
   for (const u of authList?.users ?? []) if (ids.has(u.id) && u.last_sign_in_at) signedIn.add(u.id)
 
-  res.json({ employees: team.map(e => ({ ...e, has_access: signedIn.has(e.id) })) })
+  // Jornada atual de cada pessoa
+  const { data: links } = await supabase.from('employee_schedules').select('employee_id, schedule_id')
+    .is('ends_at', null).in('employee_id', team.map(e => e.id))
+  const scheduleOf = new Map((links ?? []).map(l => [l.employee_id, l.schedule_id]))
+
+  res.json({ employees: team.map(e => ({ ...e, has_access: signedIn.has(e.id), schedule_id: scheduleOf.get(e.id) ?? null })) })
 })
 
 // POST /employees/:id/send-access — e-mail para a pessoa criar (ou trocar) a senha
@@ -160,6 +165,29 @@ router.patch('/:id', requireAuth, requireRole('manager', 'admin'), async (req: R
   }
 
   res.json({ message: 'Funcionário atualizado com sucesso' })
+})
+
+// PUT /employees/:id/schedule — troca a jornada a partir de hoje (o histórico anterior é mantido)
+router.put('/:id/schedule', requireAuth, requireRole('manager', 'admin'), async (req: Request, res: Response) => {
+  const scheduleId = req.body?.schedule_id ?? null
+  const { data: employee } = await supabase.from('employees').select('id')
+    .eq('id', req.params.id).eq('company_id', req.employee.company_id).maybeSingle()
+  if (!employee) { res.status(404).json({ error: 'Funcionário não encontrado' }); return }
+  if (scheduleId) {
+    const { data: schedule } = await supabase.from('work_schedules').select('id')
+      .eq('id', scheduleId).eq('company_id', req.employee.company_id).eq('is_active', true).maybeSingle()
+    if (!schedule) { res.status(404).json({ error: 'Jornada não encontrada' }); return }
+  }
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+  const yesterday = new Date(Date.now() - 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+  // Vínculo que começou hoje é substituído; anterior é encerrado ontem
+  await supabase.from('employee_schedules').delete().eq('employee_id', employee.id).is('ends_at', null).eq('starts_at', today)
+  await supabase.from('employee_schedules').update({ ends_at: yesterday }).eq('employee_id', employee.id).is('ends_at', null)
+  if (scheduleId) {
+    const { error } = await supabase.from('employee_schedules').insert({ employee_id: employee.id, schedule_id: scheduleId, starts_at: today })
+    if (error) { res.status(500).json({ error: 'Erro ao definir jornada' }); return }
+  }
+  res.json({ message: 'ok' })
 })
 
 export default router

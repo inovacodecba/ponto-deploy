@@ -14,6 +14,7 @@ export interface Employee {
   has_access?: boolean
   /** false = não bate ponto e fica fora do banco de horas (ex.: administradores) */
   tracks_time?: boolean
+  schedule_id?: string | null
 }
 
 export interface Location {

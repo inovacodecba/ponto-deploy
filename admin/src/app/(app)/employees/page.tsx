@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { clsx } from 'clsx'
-import { AlertTriangle, Check, ChevronRight, Loader2, Mail, Pencil, Plus, RefreshCw, SearchX, Send, UserPlus, Users } from 'lucide-react'
+import Link from 'next/link'
+import { AlertTriangle, CalendarClock, Check, ChevronRight, Loader2, Mail, Pencil, Plus, RefreshCw, SearchX, Send, UserPlus, Users } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
 import { normalize, usePersistentState } from '@/lib/hooks'
 import { formatCpf, plural } from '@/lib/format'
@@ -12,7 +13,7 @@ import type { Employee } from '@/types'
 import { usePlatform } from '@/components/layout/platform'
 import {
   Avatar, Badge, Button, Card, Chip, ChipRow, Dialog, EmptyState, Field, IconButton, Input, ListSkeleton,
-  PageHeader, SearchInput, Select, Switch, ViewOptions, useConfirm, useToast, HoverArrow, hoverHighlightClasses,
+  PageHeader, SearchInput, Select, Switch, ViewOptions, useConfirm, useToast, HoverArrow, hoverHighlightClasses, buttonClasses,
 } from '@/components/ui'
 
 type Role = Employee['role']
@@ -70,10 +71,13 @@ export default function EmployeesPage() {
         title="Equipe"
         subtitle={employees ? `${plural(counts.active, 'funcionário ativo', 'funcionários ativos')}` : 'Carregando…'}
         actions={
-          <Button icon={Plus} onClick={() => setCreating(true)}>
-            <span className="sm:hidden">Novo</span>
-            <span className="hidden sm:inline">Novo funcionário</span>
-          </Button>
+          <>
+            <Link href="/schedules" className={buttonClasses('secondary', 'md', 'md:hidden')} aria-label="Jornadas"><CalendarClock className="h-4 w-4" aria-hidden /></Link>
+            <Button icon={Plus} onClick={() => setCreating(true)}>
+              <span className="sm:hidden">Novo</span>
+              <span className="hidden sm:inline">Novo funcionário</span>
+            </Button>
+          </>
         }
       />
 
@@ -366,6 +370,7 @@ function EditEmployeeDialog({ employee, onClose, onSaved }: {
             <option value="admin">Administrador</option>
           </Select>
         </Field>
+        <ScheduleField employee={employee} onSaved={id => onSaved({ schedule_id: id } as Partial<Employee>)} />
         {employee.cpf && <p className="text-sm text-muted">CPF: <span className="tabular-nums text-fg">{formatCpf(employee.cpf)}</span></p>}
         <div className="divide-y border-t pt-2">
           <Switch
@@ -394,6 +399,39 @@ function EditEmployeeDialog({ employee, onClose, onSaved }: {
         )}
       </div>
     </Dialog>
+  )
+}
+
+function ScheduleField({ employee, onSaved }: { employee: Employee; onSaved: (id: string | null) => void }) {
+  const [schedules, setSchedules] = useState<{ id: string; name: string; entry_time: string; exit_time: string }[] | null>(null)
+  const [value, setValue] = useState<string>(employee.schedule_id ?? '')
+  const toast = useToast()
+
+  useEffect(() => {
+    apiFetch<{ schedules: { id: string; name: string; entry_time: string; exit_time: string }[] }>('/api/schedules')
+      .then(d => setSchedules(d.schedules)).catch(() => setSchedules([]))
+  }, [])
+
+  async function change(id: string) {
+    const previous = value
+    setValue(id)
+    try {
+      await apiFetch(`/api/employees/${employee.id}/schedule`, { method: 'PUT', body: JSON.stringify({ schedule_id: id || null }) })
+      onSaved(id || null)
+      toast({ title: 'Jornada atualizada', description: 'Vale a partir de hoje.' })
+    } catch (err) {
+      setValue(previous)
+      toast({ tone: 'error', title: 'Não foi possível salvar', description: (err as Error).message })
+    }
+  }
+
+  return (
+    <Field label="Jornada" hint={schedules && schedules.length === 0 ? 'Nenhuma jornada criada ainda. Crie em Jornadas.' : 'Usada para calcular atrasos, horas extras e faltas.'}>
+      <Select value={value} onChange={e => change(e.target.value)} disabled={!schedules}>
+        <option value="">Sem jornada definida</option>
+        {(schedules ?? []).map(s => <option key={s.id} value={s.id}>{s.name} ({s.entry_time.slice(0, 5)}–{s.exit_time.slice(0, 5)})</option>)}
+      </Select>
+    </Field>
   )
 }
 

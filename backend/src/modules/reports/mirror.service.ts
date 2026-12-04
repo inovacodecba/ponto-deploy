@@ -41,7 +41,7 @@ export function applyAdjustments<T extends PunchLike>(records: T[], adjustments:
 }
 
 export function groupByDay(records: PunchLike[]) {
-  const days: Record<string, { records: PunchLike[]; worked_minutes: number | null }> = {}
+  const days: Record<string, { records: PunchLike[]; worked_minutes: number | null; absent?: boolean }> = {}
   for (const r of records) {
     const day = dayKey(r.recorded_at)
     if (!days[day]) days[day] = { records: [], worked_minutes: null }
@@ -65,6 +65,75 @@ function calcWorkedMinutes(records: PunchLike[]): number | null {
     }
   }
   return total > 0 ? Math.round(total) : null
+}
+
+export interface Schedule {
+  name: string
+  expected_hours: number
+  entry_time: string | null
+  exit_time: string | null
+  work_days: number[] | null
+}
+
+const localMinutes = (iso: string) => {
+  const [h, m] = new Date(iso).toLocaleTimeString('en-GB', { timeZone: TZ, hour12: false }).split(':').map(Number)
+  return h * 60 + m
+}
+const timeMinutes = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
+const isoWeekday = (date: string) => { const d = new Date(date + 'T12:00:00Z').getUTCDay(); return d === 0 ? 7 : d }
+
+/**
+ * Saldo pela jornada, seguindo a CLT (art. 58, §1º): variações de até 5 min por marcação,
+ * no máximo 10 min no dia, não contam. Passou disso, conta a diferença inteira.
+ * Dia de trabalho sem batida (fora feriado) = falta. Batida em dia de folga = tudo extra.
+ */
+export function calculateWithSchedule(
+  days: ReturnType<typeof groupByDay>,
+  schedule: Schedule,
+  month: string,
+  holidays: Set<string>,
+) {
+  const [y, m] = month.split('-').map(Number)
+  const today = dayKey(new Date().toISOString())
+  const lastDay = new Date(y, m, 0).getDate()
+  const expectedPerDay = Math.round(schedule.expected_hours * 60)
+  const workDays = new Set(schedule.work_days ?? [1, 2, 3, 4, 5])
+
+  let worked = 0, expected = 0, balance = 0, absences = 0
+  for (let d = 1; d <= lastDay; d++) {
+    const date = `${month}-${String(d).padStart(2, '0')}`
+    if (date > today) break
+    const day = days[date]
+    const isWorkday = workDays.has(isoWeekday(date)) && !holidays.has(date)
+    const dayWorked = day?.worked_minutes ?? 0
+    worked += dayWorked
+
+    if (!isWorkday) { balance += dayWorked; continue }
+    expected += expectedPerDay
+    if (!day || day.records.length === 0) {
+      // Dia de hoje ainda em andamento não conta como falta
+      if (date < today) { absences++; balance -= expectedPerDay; days[date] = { records: [], worked_minutes: null, absent: true } as never }
+      else expected -= expectedPerDay
+      continue
+    }
+    let delta = dayWorked - expectedPerDay
+    if (schedule.entry_time && schedule.exit_time) {
+      const sorted = [...day.records].sort((a, b) => a.recorded_at.localeCompare(b.recorded_at))
+      const entryDev = Math.abs(localMinutes(sorted[0].recorded_at) - timeMinutes(schedule.entry_time))
+      const exitDev = sorted.length > 1 ? Math.abs(localMinutes(sorted[sorted.length - 1].recorded_at) - timeMinutes(schedule.exit_time)) : Infinity
+      if (entryDev <= 5 && exitDev <= 5 && entryDev + exitDev <= 10) delta = 0
+    }
+    balance += delta
+  }
+
+  return {
+    days_worked:        Object.values(days).filter(d => d.records.length > 0).length,
+    absences,
+    total_worked_hours: +(worked / 60).toFixed(2),
+    expected_hours:     +(expected / 60).toFixed(2),
+    balance_hours:      +(balance / 60).toFixed(2),
+    balance_label:      balance >= 0 ? `+${(balance / 60).toFixed(2)}h` : `${(balance / 60).toFixed(2)}h`,
+  }
 }
 
 export function calculateSummary(days: ReturnType<typeof groupByDay>, expectedHoursPerDay: number) {
@@ -123,7 +192,7 @@ export async function buildMirror(employeeId: string, companyId: string, month: 
       .order('recorded_at', { ascending: true }),
     supabase
       .from('employee_schedules')
-      .select('work_schedules(name, expected_hours, entry_time, exit_time, tolerance_min)')
+      .select('work_schedules(name, expected_hours, entry_time, exit_time, break_start, break_end, work_days)')
       .eq('employee_id', employeeId)
       .is('ends_at', null)
       .order('starts_at', { ascending: false })
@@ -132,8 +201,18 @@ export async function buildMirror(employeeId: string, companyId: string, month: 
     approvedAdjustments({ employeeId }, start, end),
   ])
 
-  const schedule = (scheduleLink as { work_schedules?: { name: string; expected_hours: number } | null } | null)?.work_schedules ?? null
+  const schedule = (scheduleLink as { work_schedules?: Schedule | null } | null)?.work_schedules ?? null
   const days = groupByDay(applyAdjustments((records ?? []) as PunchLike[], adjustments))
+
+  let summary
+  if (schedule) {
+    const { data: hol } = await supabase.from('holidays').select('date')
+      .or(`company_id.eq.${companyId},is_national.eq.true`)
+      .gte('date', `${month}-01`).lte('date', `${month}-31`)
+    summary = calculateWithSchedule(days, schedule, month, new Set((hol ?? []).map(h => h.date)))
+  } else {
+    summary = { ...calculateSummary(days, 8), absences: 0 }
+  }
 
   return {
     employee: {
@@ -147,6 +226,6 @@ export async function buildMirror(employeeId: string, companyId: string, month: 
     schedule,
     days,
     adjustments,
-    summary:     calculateSummary(days, schedule?.expected_hours ?? 8),
+    summary,
   }
 }

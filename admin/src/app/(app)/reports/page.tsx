@@ -288,6 +288,7 @@ function MirrorView({ month, employeeId }: { month: string; employeeId: string }
                 </span>
                 <span className="text-right font-semibold tabular-nums text-fg md:order-last">{day.worked_minutes ? hm(day.worked_minutes / 60) : '—'}</span>
                 <span className="col-span-2 tabular-nums text-muted md:col-span-1">
+                  {day.records.length === 0 && <span className="font-medium text-danger">Falta</span>}
                   {day.records.map((r, i) => (
                     <span key={i} className={r.adjusted ? 'font-medium text-primary' : undefined}>
                       {i > 0 && '  ·  '}{formatTime(r.recorded_at)}{r.adjusted && '*'}

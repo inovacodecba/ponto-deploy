@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { clsx } from 'clsx'
-import { Building2, KeyRound, Smartphone, ClipboardCheck, FileBarChart, LayoutDashboard, LogOut, MapPin, Moon, ShieldAlert, Sun, Users, type LucideIcon } from 'lucide-react'
+import { Building2, CalendarClock, KeyRound, Smartphone, ClipboardCheck, FileBarChart, LayoutDashboard, LogOut, MapPin, Moon, ShieldAlert, Sun, Users, type LucideIcon } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { apiFetch } from '@/lib/api'
 import { useTheme } from '@/lib/theme'
@@ -184,6 +184,18 @@ function Sidebar({ pathname, pending, platform, multiCompany }: { pathname: stri
             </Link>
           )
         })}
+        <Link
+          href="/schedules"
+          aria-current={isActive(pathname, '/schedules') ? 'page' : undefined}
+          className={clsx(
+            'relative flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors',
+            isActive(pathname, '/schedules') ? 'text-primary-soft-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
+          )}
+        >
+          {isActive(pathname, '/schedules') && <motion.span layoutId="sidebar-active" transition={softSpring} className="absolute inset-0 rounded-sm bg-primary-soft" />}
+          <CalendarClock className="relative h-5 w-5" aria-hidden />
+          <span className="relative">Jornadas</span>
+        </Link>
         <Link
           href="/settings"
           aria-current={isActive(pathname, '/settings') ? 'page' : undefined}
