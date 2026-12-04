@@ -440,7 +440,7 @@ function NewEmployeeDialog({ open, onClose, onCreated }: { open: boolean; onClos
       onClose={onClose}
       title="Novo funcionário"
       description={
-        platform.isPlatformAdmin
+        (platform.companies?.length ?? 0) > 1
           ? <>Será cadastrado na empresa <strong className="text-fg">{platform.activeCompany?.name}</strong>. A pessoa recebe um convite por e-mail para criar a senha do app.</>
           : 'A pessoa recebe um convite por e-mail para criar a senha do app.'
       }

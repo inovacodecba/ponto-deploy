@@ -5,36 +5,76 @@ import { isPlatformAdmin, optionalUser, panelUrl, requirePlatformAdmin } from '.
 
 const router = Router()
 
-// GET /platform/me — diz ao painel se mostra "Empresas" e qual empresa o dono está vendo
+// GET /platform/me — empresas que a pessoa pode ver e qual está vendo agora.
+// Dono da plataforma: todas (e a área "Empresas"). Gestor com acesso extra: a própria + as liberadas.
 router.get('/me', async (req: Request, res: Response) => {
   const user = await optionalUser(req)
-  if (!user || !(await isPlatformAdmin(user.id))) {
+  if (!user) {
     res.json({ isPlatformAdmin: false })
     return
   }
-  const [platformRes, selfRes, companiesRes] = await Promise.all([
-    supabase.from('platform_admins').select('active_company_id').eq('user_id', user.id).single(),
-    supabase.from('employees').select('company_id').eq('id', user.id).maybeSingle(),
-    supabase.from('companies').select('id, name').order('name'),
-  ])
-  const activeId = platformRes.data?.active_company_id ?? selfRes.data?.company_id ?? null
-  const companies = companiesRes.data ?? []
-  res.json({ isPlatformAdmin: true, activeCompany: companies.find(c => c.id === activeId) ?? null, companies })
+  const owner = await isPlatformAdmin(user.id)
+  const { data: self } = await supabase.from('employees').select('company_id').eq('id', user.id).maybeSingle()
+
+  let companies: { id: string; name: string }[] = []
+  let activeId: string | null = null
+  if (owner) {
+    const [{ data: all }, { data: platform }] = await Promise.all([
+      supabase.from('companies').select('id, name').order('name'),
+      supabase.from('platform_admins').select('active_company_id').eq('user_id', user.id).single(),
+    ])
+    companies = all ?? []
+    activeId = platform?.active_company_id ?? self?.company_id ?? null
+  } else {
+    const [{ data: access }, { data: active }] = await Promise.all([
+      supabase.from('company_access').select('company_id').eq('user_id', user.id),
+      supabase.from('active_company').select('company_id').eq('user_id', user.id).maybeSingle(),
+    ])
+    const ids = [self?.company_id, ...(access ?? []).map(a => a.company_id)].filter(Boolean) as string[]
+    if (ids.length > 1) {
+      const { data } = await supabase.from('companies').select('id, name').in('id', ids).order('name')
+      companies = data ?? []
+    }
+    activeId = active && ids.includes(active.company_id) ? active.company_id : self?.company_id ?? null
+  }
+  res.json({ isPlatformAdmin: owner, activeCompany: companies.find(c => c.id === activeId) ?? null, companies })
 })
 
-// POST /platform/active-company — escolhe qual empresa o dono vê no painel
-router.post('/active-company', requirePlatformAdmin, async (req: Request, res: Response) => {
+// POST /platform/active-company — escolhe qual empresa ver no painel
+router.post('/active-company', async (req: Request, res: Response) => {
+  const user = await optionalUser(req)
+  if (!user) {
+    res.status(401).json({ error: 'Token inválido ou expirado' })
+    return
+  }
   const companyId = typeof req.body?.company_id === 'string' ? req.body.company_id : ''
   const { data: company } = await supabase.from('companies').select('id, name').eq('id', companyId).maybeSingle()
   if (!company) {
     res.status(404).json({ error: 'Empresa não encontrada' })
     return
   }
-  const { error } = await supabase.from('platform_admins').update({ active_company_id: company.id }).eq('user_id', req.platformUserId!)
-  if (error) {
-    res.status(500).json({ error: 'Erro ao trocar de empresa' })
+
+  if (await isPlatformAdmin(user.id)) {
+    const { error } = await supabase.from('platform_admins').update({ active_company_id: company.id }).eq('user_id', user.id)
+    if (error) { res.status(500).json({ error: 'Erro ao trocar de empresa' }); return }
+    res.json({ activeCompany: company })
     return
   }
+
+  const { data: self } = await supabase.from('employees').select('company_id').eq('id', user.id).maybeSingle()
+  if (self?.company_id === company.id) {
+    await supabase.from('active_company').delete().eq('user_id', user.id)
+    res.json({ activeCompany: company })
+    return
+  }
+  const { data: access } = await supabase
+    .from('company_access').select('role').eq('user_id', user.id).eq('company_id', company.id).maybeSingle()
+  if (!access) {
+    res.status(403).json({ error: 'Sem acesso a esta empresa' })
+    return
+  }
+  const { error } = await supabase.from('active_company').upsert({ user_id: user.id, company_id: company.id })
+  if (error) { res.status(500).json({ error: 'Erro ao trocar de empresa' }); return }
   res.json({ activeCompany: company })
 })
 

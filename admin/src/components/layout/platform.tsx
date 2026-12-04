@@ -25,7 +25,7 @@ export async function switchCompany(companyId: string) {
 }
 
 export function CompanySwitcher() {
-  const { activeCompany, companies = [] } = usePlatform()
+  const { activeCompany, companies = [], isPlatformAdmin } = usePlatform()
   const [open, setOpen] = useState(false)
   const [switching, setSwitching] = useState<string | null>(null)
   const toast = useToast()
@@ -62,12 +62,12 @@ export function CompanySwitcher() {
         onClose={() => setOpen(false)}
         size="sm"
         title="Trocar de empresa"
-        description="Você vê os dados de uma empresa por vez. Só você tem esta opção."
-        footer={
+        description="Você vê os dados de uma empresa por vez."
+        footer={isPlatformAdmin && (
           <Link href="/companies" onClick={() => setOpen(false)} className={buttonClasses('secondary')}>
             <Settings2 className="h-4 w-4" aria-hidden />Gerenciar empresas
           </Link>
-        }
+        )}
       >
         <ul className="space-y-1.5">
           {companies.map(c => {

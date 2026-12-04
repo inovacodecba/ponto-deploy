@@ -54,6 +54,14 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     .maybeSingle()
   if (platform?.active_company_id) {
     req.employee = { ...req.self, company_id: platform.active_company_id, role: 'admin' }
+  } else {
+    // Gestor com acesso a outra empresa e que escolheu vê-la
+    const { data: active } = await supabase.from('active_company').select('company_id').eq('user_id', user.id).maybeSingle()
+    if (active) {
+      const { data: access } = await supabase
+        .from('company_access').select('role').eq('user_id', user.id).eq('company_id', active.company_id).maybeSingle()
+      if (access) req.employee = { ...req.self, company_id: active.company_id, role: access.role as Employee['role'] }
+    }
   }
 
   next()

@@ -32,6 +32,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [access, setAccess]     = useState<'loading' | 'ok' | 'denied'>('loading')
   const [platformInfo, setPlatformInfo] = useState<PlatformInfo>({ isPlatformAdmin: false })
   const platform = platformInfo.isPlatformAdmin
+  const multiCompany = (platformInfo.companies?.length ?? 0) > 1
   const [pending, setPending]   = useState(0)
   const ready = access === 'ok'
 
@@ -75,10 +76,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <PlatformProvider value={platformInfo}>
     <div className="min-h-dvh md:flex">
-      <Sidebar pathname={pathname} pending={pending} platform={platform} />
+      <Sidebar pathname={pathname} pending={pending} platform={platform} multiCompany={multiCompany} />
       <div className="min-w-0 flex-1">
         <MobileTopBar />
-        {platform && <div className="border-b bg-surface px-4 py-2 md:hidden"><CompanySwitcher /></div>}
+        {multiCompany && <div className="border-b bg-surface px-4 py-2 md:hidden"><CompanySwitcher /></div>}
         <main className="mx-auto w-full max-w-6xl px-4 pb-[calc(var(--nav-height)+24px+env(safe-area-inset-bottom))] pt-4 sm:px-6 md:px-8 md:pb-10 md:pt-8">
           <motion.div key={pathname} variants={pageVariants} initial="initial" animate="animate">
             {children}
@@ -138,12 +139,12 @@ function Logo() {
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + '/')
 
-function Sidebar({ pathname, pending, platform }: { pathname: string; pending: number; platform: boolean }) {
+function Sidebar({ pathname, pending, platform, multiCompany }: { pathname: string; pending: number; platform: boolean; multiCompany: boolean }) {
   const signOut = useSignOut()
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r bg-surface md:flex">
       <div className="flex h-16 items-center border-b px-5"><Logo /></div>
-      {platform && <div className="border-b p-3"><CompanySwitcher /></div>}
+      {multiCompany && <div className="border-b p-3"><CompanySwitcher /></div>}
       <nav aria-label="Menu principal" className="flex-1 space-y-1 p-3">
         {NAV.map(item => {
           const active = isActive(pathname, item.href)
