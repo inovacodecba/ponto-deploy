@@ -179,7 +179,7 @@ function MirrorReport({ month }: { month: string }) {
   const toast = useToast()
 
   useEffect(() => {
-    supabase.from('employees').select('id, name').eq('is_active', true).order('name').then(({ data, error }) => {
+    supabase.from('employees').select('id, name').eq('is_active', true).eq('tracks_time', true).order('name').then(({ data, error }) => {
       if (error) { setError(true); setEmployees([]); return }
       setEmployees(data ?? [])
       if (data?.[0]) setEmpId(id => id || data[0].id)

@@ -5,10 +5,37 @@ import { isPlatformAdmin, optionalUser, panelUrl, requirePlatformAdmin } from '.
 
 const router = Router()
 
-// GET /platform/me — diz ao painel se mostra a área "Empresas"
+// GET /platform/me — diz ao painel se mostra "Empresas" e qual empresa o dono está vendo
 router.get('/me', async (req: Request, res: Response) => {
   const user = await optionalUser(req)
-  res.json({ isPlatformAdmin: user ? await isPlatformAdmin(user.id) : false })
+  if (!user || !(await isPlatformAdmin(user.id))) {
+    res.json({ isPlatformAdmin: false })
+    return
+  }
+  const [platformRes, selfRes, companiesRes] = await Promise.all([
+    supabase.from('platform_admins').select('active_company_id').eq('user_id', user.id).single(),
+    supabase.from('employees').select('company_id').eq('id', user.id).maybeSingle(),
+    supabase.from('companies').select('id, name').order('name'),
+  ])
+  const activeId = platformRes.data?.active_company_id ?? selfRes.data?.company_id ?? null
+  const companies = companiesRes.data ?? []
+  res.json({ isPlatformAdmin: true, activeCompany: companies.find(c => c.id === activeId) ?? null, companies })
+})
+
+// POST /platform/active-company — escolhe qual empresa o dono vê no painel
+router.post('/active-company', requirePlatformAdmin, async (req: Request, res: Response) => {
+  const companyId = typeof req.body?.company_id === 'string' ? req.body.company_id : ''
+  const { data: company } = await supabase.from('companies').select('id, name').eq('id', companyId).maybeSingle()
+  if (!company) {
+    res.status(404).json({ error: 'Empresa não encontrada' })
+    return
+  }
+  const { error } = await supabase.from('platform_admins').update({ active_company_id: company.id }).eq('user_id', req.platformUserId!)
+  if (error) {
+    res.status(500).json({ error: 'Erro ao trocar de empresa' })
+    return
+  }
+  res.json({ activeCompany: company })
 })
 
 // GET /platform/companies — todas as empresas, com o admin de cada uma

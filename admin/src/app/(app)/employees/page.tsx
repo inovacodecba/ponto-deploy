@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { clsx } from 'clsx'
-import { AlertTriangle, Check, ChevronRight, Loader2, Pencil, Plus, RefreshCw, SearchX, Send, UserPlus, Users } from 'lucide-react'
+import { AlertTriangle, Check, ChevronRight, Loader2, Mail, Pencil, Plus, RefreshCw, SearchX, Send, UserPlus, Users } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
 import { normalize, usePersistentState } from '@/lib/hooks'
 import { formatCpf, plural } from '@/lib/format'
 import { useEnterOnce } from '@/lib/motion'
 import type { Employee } from '@/types'
+import { usePlatform } from '@/components/layout/platform'
 import {
   Avatar, Badge, Button, Card, Chip, ChipRow, Dialog, EmptyState, Field, IconButton, Input, ListSkeleton,
   PageHeader, SearchInput, Select, Switch, ViewOptions, useConfirm, useToast,
@@ -148,7 +149,7 @@ export default function EmployeesPage() {
                     {cols.position && <td className="px-4 py-2 text-muted">{e.position || '—'}</td>}
                     {cols.department && <td className="px-4 py-2 text-muted">{e.department || '—'}</td>}
                     {cols.role && <td className="px-4 py-2"><Badge tone={e.role === 'admin' ? 'primary' : 'neutral'}>{ROLE_LABEL[e.role]}</Badge></td>}
-                    {cols.status && <td className="px-4 py-2"><Badge tone={e.is_active ? 'success' : 'neutral'}>{e.is_active ? 'Ativo' : 'Inativo'}</Badge></td>}
+                    {cols.status && <td className="px-4 py-2"><StatusBadge employee={e} /></td>}
                     <td className="px-2 py-2 text-right">
                       <IconButton icon={Pencil} label={`Editar ${e.name}`} onClick={() => setEditingId(e.id)} />
                     </td>
@@ -170,10 +171,10 @@ export default function EmployeesPage() {
                     <span className="min-w-0 flex-1">
                       <span className={clsx('block truncate text-sm font-semibold', e.is_active ? 'text-fg' : 'text-subtle')}>{e.name}</span>
                       {details(e) && <span className="block truncate text-xs text-subtle">{details(e)}</span>}
-                      {(cols.role || (cols.status && !e.is_active)) && (
+                      {((cols.role && e.role !== 'employee') || (cols.status && (!e.is_active || e.tracks_time === false || e.has_access === false))) && (
                         <span className="mt-1 flex gap-1.5">
                           {cols.role && e.role !== 'employee' && <Badge tone={e.role === 'admin' ? 'primary' : 'neutral'}>{ROLE_LABEL[e.role]}</Badge>}
-                          {cols.status && !e.is_active && <Badge>Inativo</Badge>}
+                          {cols.status && (!e.is_active || e.tracks_time === false || e.has_access === false) && <StatusBadge employee={e} />}
                         </span>
                       )}
                     </span>
@@ -199,9 +200,16 @@ export default function EmployeesPage() {
   )
 }
 
+function StatusBadge({ employee: e }: { employee: Employee }) {
+  if (!e.is_active) return <Badge>Inativo</Badge>
+  if (e.tracks_time === false) return <Badge>Não bate ponto</Badge>
+  if (e.has_access === false) return <Badge tone="warning">Sem acesso ainda</Badge>
+  return <Badge tone="success">Ativo</Badge>
+}
+
 /* ---------------- Editar (salva sozinho) ---------------- */
 
-type EditForm = { name: string; position: string; department: string; phone: string; role: Role; is_active: boolean }
+type EditForm = { name: string; position: string; department: string; phone: string; role: Role; is_active: boolean; tracks_time: boolean }
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
 function EditEmployeeDialog({ employee, onClose, onSaved }: {
@@ -212,6 +220,7 @@ function EditEmployeeDialog({ employee, onClose, onSaved }: {
   const initial: EditForm = {
     name: employee.name, position: employee.position ?? '', department: employee.department ?? '',
     phone: employee.phone ?? '', role: employee.role, is_active: employee.is_active,
+    tracks_time: employee.tracks_time !== false,
   }
   const [form, setForm]           = useState(initial)
   const [open, setOpen]           = useState(true)
@@ -221,6 +230,25 @@ function EditEmployeeDialog({ employee, onClose, onSaved }: {
   const timer = useRef<ReturnType<typeof setTimeout>>()
   const toast = useToast()
   const confirm = useConfirm()
+  const [sending, setSending] = useState(false)
+
+  async function sendAccess() {
+    const ok = await confirm({
+      title: `Enviar acesso para ${form.name}?`,
+      description: 'A pessoa recebe um e-mail com um link para criar a senha. O link vale por pouco tempo e só funciona uma vez.',
+      confirmLabel: 'Enviar e-mail',
+    })
+    if (!ok) return
+    setSending(true)
+    try {
+      const { email } = await apiFetch<{ email: string }>(`/api/employees/${employee.id}/send-access`, { method: 'POST' })
+      toast({ title: 'E-mail enviado', description: email })
+    } catch (err) {
+      toast({ tone: 'error', title: 'Não foi possível enviar', description: (err as Error).message })
+    } finally {
+      setSending(false)
+    }
+  }
 
   async function save(patch: Partial<EditForm>) {
     const diff: Partial<EditForm> = {}
@@ -274,7 +302,7 @@ function EditEmployeeDialog({ employee, onClose, onSaved }: {
     if (!is_active) {
       const ok = await confirm({
         title: `Desativar ${form.name}?`,
-        description: 'A pessoa não conseguirá mais bater ponto pelo app. O histórico continua guardado e você pode reativar quando quiser.',
+        description: 'A pessoa não conseguirá mais entrar no app nem no painel. O histórico continua guardado e você pode reativar quando quiser.',
         confirmLabel: 'Desativar',
         tone: 'danger',
       })
@@ -282,6 +310,11 @@ function EditEmployeeDialog({ employee, onClose, onSaved }: {
     }
     setForm(f => ({ ...f, is_active }))
     save({ is_active })
+  }
+
+  function changeTracks(tracks_time: boolean) {
+    setForm(f => ({ ...f, tracks_time }))
+    save({ tracks_time })
   }
 
   function close() {
@@ -332,14 +365,31 @@ function EditEmployeeDialog({ employee, onClose, onSaved }: {
           </Select>
         </Field>
         {employee.cpf && <p className="text-sm text-muted">CPF: <span className="tabular-nums text-fg">{formatCpf(employee.cpf)}</span></p>}
-        <div className="border-t pt-2">
+        <div className="divide-y border-t pt-2">
           <Switch
-            label="Pode bater ponto"
-            description={form.is_active ? 'Ativo' : 'Desativado — não consegue registrar ponto'}
+            label="Entra no banco de horas"
+            description={form.tracks_time ? 'Bate ponto e aparece nos relatórios de horas' : 'Não bate ponto (ex.: administradores)'}
+            checked={form.tracks_time}
+            onChange={changeTracks}
+          />
+          <Switch
+            label="Cadastro ativo"
+            description={form.is_active ? 'Pode entrar no app' : 'Desativado — não entra no app nem no painel'}
             checked={form.is_active}
             onChange={changeActive}
           />
         </div>
+        {form.is_active && (
+          <div className="border-t pt-4">
+            <p className="text-sm font-medium text-fg">Acesso ao app</p>
+            <p className="mt-1 text-sm text-muted">
+              {employee.has_access ? 'Já entrou no app. Se esqueceu a senha, envie um link para trocar.' : 'Ainda não criou a senha. Envie o link quando o app estiver pronto para a pessoa usar.'}
+            </p>
+            <Button variant="secondary" icon={Mail} block className="mt-3" loading={sending} onClick={sendAccess}>
+              Enviar acesso por e-mail
+            </Button>
+          </div>
+        )}
       </div>
     </Dialog>
   )
@@ -354,6 +404,7 @@ function NewEmployeeDialog({ open, onClose, onCreated }: { open: boolean; onClos
   const [errors, setErrors]   = useState<Partial<Record<keyof typeof emptyNew, string>>>({})
   const [loading, setLoading] = useState(false)
   const toast = useToast()
+  const platform = usePlatform()
 
   useEffect(() => { if (open) { setForm(emptyNew); setErrors({}) } }, [open])
 
@@ -388,7 +439,11 @@ function NewEmployeeDialog({ open, onClose, onCreated }: { open: boolean; onClos
       open={open}
       onClose={onClose}
       title="Novo funcionário"
-      description="A pessoa recebe um convite por e-mail para criar a senha do app."
+      description={
+        platform.isPlatformAdmin
+          ? <>Será cadastrado na empresa <strong className="text-fg">{platform.activeCompany?.name}</strong>. A pessoa recebe um convite por e-mail para criar a senha do app.</>
+          : 'A pessoa recebe um convite por e-mail para criar a senha do app.'
+      }
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>

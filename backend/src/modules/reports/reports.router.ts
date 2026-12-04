@@ -13,8 +13,10 @@ router.get('/mirror', requireAuth, async (req: Request, res: Response) => {
 
   // Funcionário só pode ver o próprio espelho
   const employeeId = isManager
-    ? (req.query.employee_id as string ?? req.employee.id)
-    : req.employee.id
+    ? (req.query.employee_id as string ?? req.self.id)
+    : req.self.id
+  // O próprio espelho é sempre da empresa real da pessoa
+  const companyId = employeeId === req.self.id ? req.self.company_id : req.employee.company_id
 
   const month = (req.query.month as string) ?? new Date().toISOString().slice(0, 7)
   const [year, mon] = month.split('-').map(Number)
@@ -27,7 +29,7 @@ router.get('/mirror', requireAuth, async (req: Request, res: Response) => {
     .from('employees')
     .select('id, name, cpf, position, department, company_id')
     .eq('id', employeeId)
-    .eq('company_id', req.employee.company_id)
+    .eq('company_id', companyId)
     .single()
 
   if (!employee) {
@@ -100,6 +102,7 @@ router.get('/summary', requireAuth, requireRole('manager', 'admin'), async (req:
     .select('id, name, department, position')
     .eq('company_id', req.employee.company_id)
     .eq('is_active', true)
+    .eq('tracks_time', true)
     .order('name')
 
   if (!employees?.length) {
@@ -148,11 +151,12 @@ router.get('/overtime', requireAuth, requireRole('manager', 'admin'), async (req
 
   const { data: records } = await supabase
     .from('time_records')
-    .select('employee_id, recorded_at, punch_type, employees(name, department)')
+    .select('employee_id, recorded_at, punch_type, employees!inner(name, department, tracks_time)')
     .eq('company_id', req.employee.company_id)
     .gte('recorded_at', start.toISOString())
     .lte('recorded_at', end.toISOString())
     .eq('status', 'valid')
+    .eq('employees.tracks_time', true)
     .order('recorded_at', { ascending: true })
 
   // Agrupa por funcionário e calcula horas trabalhadas

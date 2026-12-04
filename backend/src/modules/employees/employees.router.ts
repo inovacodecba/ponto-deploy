@@ -22,7 +22,7 @@ const CreateEmployeeSchema = z.object({
 router.get('/', requireAuth, requireRole('manager', 'admin'), async (req: Request, res: Response) => {
   const { data, error } = await supabase
     .from('employees')
-    .select('id, name, cpf, role, department, position, phone, hire_date, is_active, avatar_url')
+    .select('id, name, cpf, role, department, position, phone, hire_date, is_active, avatar_url, tracks_time')
     .eq('company_id', req.employee.company_id)
     .order('name')
 
@@ -31,12 +31,51 @@ router.get('/', requireAuth, requireRole('manager', 'admin'), async (req: Reques
     return
   }
 
-  res.json({ employees: data })
+  // "Já entrou alguma vez" fica no Auth; só devolve a informação das pessoas desta empresa
+  const ids = new Set((data ?? []).map(e => e.id))
+  const signedIn = new Set<string>()
+  const { data: authList } = await supabase.auth.admin.listUsers({ perPage: 1000 })
+  for (const u of authList?.users ?? []) if (ids.has(u.id) && u.last_sign_in_at) signedIn.add(u.id)
+
+  res.json({ employees: (data ?? []).map(e => ({ ...e, has_access: signedIn.has(e.id) })) })
+})
+
+// POST /employees/:id/send-access — e-mail para a pessoa criar (ou trocar) a senha
+router.post('/:id/send-access', requireAuth, requireRole('manager', 'admin'), async (req: Request, res: Response) => {
+  const { data: employee } = await supabase
+    .from('employees')
+    .select('id, name')
+    .eq('id', req.params.id)
+    .eq('company_id', req.employee.company_id)
+    .eq('is_active', true)
+    .maybeSingle()
+  if (!employee) {
+    res.status(404).json({ error: 'Funcionário não encontrado ou inativo' })
+    return
+  }
+
+  const { data: authUser } = await supabase.auth.admin.getUserById(employee.id)
+  const email = authUser?.user?.email
+  if (!email) {
+    res.status(404).json({ error: 'Este funcionário não tem e-mail cadastrado' })
+    return
+  }
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${panelUrl(req)}/auth/callback` })
+  if (error) {
+    const limited = /rate|limit|seconds|security purposes/i.test(error.message)
+    res.status(limited ? 429 : 500).json({
+      error: limited ? 'Limite de envio de e-mails atingido. Tente de novo mais tarde.' : 'Erro ao enviar o e-mail: ' + error.message,
+    })
+    return
+  }
+
+  res.json({ message: 'E-mail enviado', email })
 })
 
 // GET /employees/me — perfil do funcionário logado
 router.get('/me', requireAuth, async (req: Request, res: Response) => {
-  res.json(req.employee)
+  res.json(req.self)
 })
 
 // POST /employees — cadastrar novo funcionário (admin)
@@ -92,7 +131,7 @@ router.post('/', requireAuth, requireRole('admin'), async (req: Request, res: Re
 
 // PATCH /employees/:id — atualizar dados (admin/manager)
 router.patch('/:id', requireAuth, requireRole('manager', 'admin'), async (req: Request, res: Response) => {
-  const allowedFields = ['name', 'department', 'position', 'phone', 'role', 'is_active']
+  const allowedFields = ['name', 'department', 'position', 'phone', 'role', 'is_active', 'tracks_time']
   const updates: Record<string, unknown> = {}
 
   for (const field of allowedFields) {

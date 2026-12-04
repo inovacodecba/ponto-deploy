@@ -10,6 +10,10 @@ export interface Employee {
   is_active: boolean
   avatar_url?: string
   company_id: string
+  /** Já entrou no app alguma vez (criou a senha). */
+  has_access?: boolean
+  /** false = não bate ponto e fica fora do banco de horas (ex.: administradores) */
+  tracks_time?: boolean
 }
 
 export interface Location {

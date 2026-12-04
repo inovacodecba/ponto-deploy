@@ -29,12 +29,17 @@ router.post('/punch', requireAuth, async (req: Request, res: Response) => {
     return
   }
 
+  if (req.self.tracks_time === false) {
+    res.status(403).json({ error: 'Seu cadastro não registra ponto. Fale com o administrador.' })
+    return
+  }
+
   const clientIp =
     (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ??
     req.socket.remoteAddress ??
     'unknown'
 
-  const result = await processPunch(req.employee, parsed.data, clientIp)
+  const result = await processPunch(req.self, parsed.data, clientIp)
 
   if (!result.success) {
     res.status(422).json({ error: result.message, status: result.status })
@@ -52,7 +57,7 @@ router.get('/today', requireAuth, async (req: Request, res: Response) => {
   const { data, error } = await supabase
     .from('time_records')
     .select('id, recorded_at, punch_type, location_id, status, record_hash, locations(name)')
-    .eq('employee_id', req.employee.id)
+    .eq('employee_id', req.self.id)
     .gte('recorded_at', today.toISOString())
     .order('recorded_at', { ascending: true })
 
@@ -75,7 +80,7 @@ router.get('/history', requireAuth, async (req: Request, res: Response) => {
   const { data, error } = await supabase
     .from('time_records')
     .select('id, recorded_at, punch_type, status, record_hash, locations(name)')
-    .eq('employee_id', req.employee.id)
+    .eq('employee_id', req.self.id)
     .gte('recorded_at', start.toISOString())
     .lte('recorded_at', end.toISOString())
     .order('recorded_at', { ascending: true })

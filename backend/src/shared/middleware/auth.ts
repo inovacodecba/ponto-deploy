@@ -6,7 +6,10 @@ import type { Employee } from '../types'
 declare global {
   namespace Express {
     interface Request {
+      /** Escopo das telas de gestão: para o dono da plataforma, a empresa que ele escolheu ver. */
       employee: Employee
+      /** A própria pessoa, sempre na empresa real dela (bater ponto, histórico, perfil). */
+      self: Employee
     }
   }
 }
@@ -41,7 +44,18 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return
   }
 
+  req.self = employee as Employee
   req.employee = employee as Employee
+
+  const { data: platform } = await supabase
+    .from('platform_admins')
+    .select('active_company_id')
+    .eq('user_id', user.id)
+    .maybeSingle()
+  if (platform?.active_company_id) {
+    req.employee = { ...req.self, company_id: platform.active_company_id, role: 'admin' }
+  }
+
   next()
 }
 

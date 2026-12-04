@@ -7,6 +7,8 @@ export interface Employee {
   department?: string
   position?: string
   is_active: boolean
+  /** false = não bate ponto e fica fora do banco de horas (ex.: administradores) */
+  tracks_time: boolean
 }
 
 export interface Location {

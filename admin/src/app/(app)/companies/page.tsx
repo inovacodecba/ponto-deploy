@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { AlertTriangle, Building2, Clock, Lock, Plus, RefreshCw, SearchX, Send, ShieldCheck, Users } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Building2, Clock, Eye, Lock, Plus, RefreshCw, SearchX, Send, ShieldCheck, Users } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
 import { normalize } from '@/lib/hooks'
 import { formatCnpj, plural } from '@/lib/format'
 import { useEnterOnce } from '@/lib/motion'
+import { switchCompany, usePlatform } from '@/components/layout/platform'
 import {
   Badge, Button, Card, Dialog, EmptyState, Field, Input, PageHeader, SearchInput, Skeleton, useToast,
 } from '@/components/ui'
@@ -26,7 +27,20 @@ export default function CompaniesPage() {
   const [state, setState]         = useState<'ok' | 'error' | 'forbidden'>('ok')
   const [query, setQuery]         = useState('')
   const [creating, setCreating]   = useState(false)
+  const [opening, setOpening]     = useState<string | null>(null)
   const enter = useEnterOnce()
+  const { activeCompany } = usePlatform()
+  const toast = useToast()
+
+  async function open(id: string) {
+    setOpening(id)
+    try {
+      await switchCompany(id)
+    } catch (err) {
+      setOpening(null)
+      toast({ tone: 'error', title: 'Não foi possível abrir a empresa', description: (err as Error).message })
+    }
+  }
 
   const load = useCallback(async () => {
     setState('ok')
@@ -115,7 +129,9 @@ export default function CompaniesPage() {
                     <h2 className="truncate font-semibold text-fg">{c.name}</h2>
                     <p className="mt-0.5 text-sm tabular-nums text-subtle">{c.cnpj ? `CNPJ ${formatCnpj(c.cnpj)}` : 'Sem CNPJ'}</p>
                   </div>
-                  {!c.is_active && <Badge>Desativada</Badge>}
+                  {c.id === activeCompany?.id
+                    ? <Badge tone="primary" icon={Eye}>Vendo agora</Badge>
+                    : !c.is_active && <Badge>Desativada</Badge>}
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-1.5">
@@ -141,6 +157,12 @@ export default function CompaniesPage() {
                     ))
                   )}
                 </div>
+
+                {c.id !== activeCompany?.id && (
+                  <Button variant="secondary" block className="mt-4" loading={opening === c.id} disabled={!!opening} onClick={() => open(c.id)}>
+                    Abrir painel desta empresa <ArrowRight className="h-4 w-4" aria-hidden />
+                  </Button>
+                )}
               </Card>
             </motion.li>
           ))}

@@ -12,6 +12,7 @@ import { useTheme } from '@/lib/theme'
 import { pageVariants, softSpring } from '@/lib/motion'
 import { Button, IconButton, useConfirm } from '@/components/ui'
 import { AuthCard } from './AuthCard'
+import { CompanySwitcher, PlatformProvider, type PlatformInfo } from './platform'
 
 export const PENDING_CHANGED = 'pc:pending-adjustments-changed'
 
@@ -29,7 +30,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router   = useRouter()
   const pathname = usePathname()
   const [access, setAccess]     = useState<'loading' | 'ok' | 'denied'>('loading')
-  const [platform, setPlatform] = useState(false)
+  const [platformInfo, setPlatformInfo] = useState<PlatformInfo>({ isPlatformAdmin: false })
+  const platform = platformInfo.isPlatformAdmin
   const [pending, setPending]   = useState(0)
   const ready = access === 'ok'
 
@@ -38,10 +40,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       if (!session) { router.replace('/auth'); return }
       const [me, plat] = await Promise.all([
         supabase.from('employees').select('role').eq('id', session.user.id).maybeSingle(),
-        apiFetch<{ isPlatformAdmin: boolean }>('/api/platform/me').catch(() => ({ isPlatformAdmin: false })),
+        apiFetch<PlatformInfo>('/api/platform/me').catch((): PlatformInfo => ({ isPlatformAdmin: false })),
       ])
       const role = me.data?.role
-      setPlatform(plat.isPlatformAdmin)
+      setPlatformInfo(plat)
       setAccess(role === 'admin' || role === 'manager' || plat.isPlatformAdmin ? 'ok' : 'denied')
     })
   }, [router])
@@ -71,10 +73,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
+    <PlatformProvider value={platformInfo}>
     <div className="min-h-dvh md:flex">
       <Sidebar pathname={pathname} pending={pending} platform={platform} />
       <div className="min-w-0 flex-1">
-        <MobileTopBar platform={platform} pathname={pathname} />
+        <MobileTopBar />
+        {platform && <div className="border-b bg-surface px-4 py-2 md:hidden"><CompanySwitcher /></div>}
         <main className="mx-auto w-full max-w-6xl px-4 pb-[calc(var(--nav-height)+24px+env(safe-area-inset-bottom))] pt-4 sm:px-6 md:px-8 md:pb-10 md:pt-8">
           <motion.div key={pathname} variants={pageVariants} initial="initial" animate="animate">
             {children}
@@ -83,6 +87,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       <BottomNav pathname={pathname} pending={pending} />
     </div>
+    </PlatformProvider>
   )
 }
 
@@ -138,6 +143,7 @@ function Sidebar({ pathname, pending, platform }: { pathname: string; pending: n
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r bg-surface md:flex">
       <div className="flex h-16 items-center border-b px-5"><Logo /></div>
+      {platform && <div className="border-b p-3"><CompanySwitcher /></div>}
       <nav aria-label="Menu principal" className="flex-1 space-y-1 p-3">
         {NAV.map(item => {
           const active = isActive(pathname, item.href)
@@ -194,26 +200,12 @@ function Sidebar({ pathname, pending, platform }: { pathname: string; pending: n
   )
 }
 
-function MobileTopBar({ platform, pathname }: { platform: boolean; pathname: string }) {
+function MobileTopBar() {
   const signOut = useSignOut()
   return (
     <header className="sticky top-0 z-nav flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b bg-surface/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
       <Logo />
       <div className="-mr-2 flex items-center">
-        {platform && (
-          <Link
-            href="/companies"
-            aria-label="Empresas"
-            title="Empresas"
-            aria-current={isActive(pathname, '/companies') ? 'page' : undefined}
-            className={clsx(
-              'inline-flex h-11 w-11 items-center justify-center rounded-sm transition-colors',
-              isActive(pathname, '/companies') ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
-            )}
-          >
-            <Building2 className="h-5 w-5" aria-hidden />
-          </Link>
-        )}
         <ThemeToggle />
         <IconButton icon={LogOut} label="Sair" onClick={signOut} />
       </div>
