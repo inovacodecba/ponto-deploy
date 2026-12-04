@@ -3,7 +3,11 @@ import crypto from 'crypto'
 import QRCode from 'qrcode'
 import { Location } from '../../shared/types'
 
-const QR_SECRET = process.env.QR_SECRET ?? 'dev-secret-change-in-production'
+// Segredo do QR dinâmico: QR_SECRET se existir; senão derivado da chave de serviço (nunca um valor fixo no código)
+const QR_SECRET = process.env.QR_SECRET
+  || crypto.createHash('sha256').update('ponto-code-qr:' + (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '')).digest('hex')
+// Folga para quem escaneou no último segundo antes do código trocar
+const QR_GRACE_SECONDS = 90
 
 // ----------------------------------------------------------------
 // Gera o token que vai dentro do QR Code
@@ -15,7 +19,7 @@ export function generateQrToken(location: Location): string {
     return jwt.sign(
       { locationId: location.id, companyId: location.company_id, type: 'dynamic' },
       QR_SECRET,
-      { expiresIn: location.qr_ttl_minutes * 60 }
+      { expiresIn: location.qr_ttl_minutes * 60 + QR_GRACE_SECONDS }
     )
   }
 

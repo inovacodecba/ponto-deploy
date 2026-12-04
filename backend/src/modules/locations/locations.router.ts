@@ -12,6 +12,13 @@ const LocationSchema = z.object({
   latitude:        z.number().min(-90).max(90).optional(),
   longitude:       z.number().min(-180).max(180).optional(),
   geofence_radius: z.number().int().min(10).max(5000).default(150),
+  qr_type:         z.enum(['static', 'dynamic']).default('static'),
+  qr_ttl_minutes:  z.number().int().min(1).max(60).default(5),
+})
+
+const QrTypeSchema = z.object({
+  qr_type:        z.enum(['static', 'dynamic']),
+  qr_ttl_minutes: z.number().int().min(1).max(60).optional(),
 })
 
 // GET /locations — listar locais da empresa
@@ -40,7 +47,7 @@ router.post('/', requireAuth, requireRole('manager', 'admin'), async (req: Reque
 
   const { data, error } = await supabase
     .from('locations')
-    .insert({ ...parsed.data, qr_type: 'static', company_id: req.employee.company_id })
+    .insert({ ...parsed.data, company_id: req.employee.company_id })
     .select()
     .single()
 
@@ -81,6 +88,27 @@ router.get('/:id/qr', requireAuth, requireRole('manager', 'admin'), async (req: 
       ? new Date(Date.now() + location.qr_ttl_minutes * 60 * 1000).toISOString()
       : null,
   })
+})
+
+// PATCH /locations/:id/qr-type — QR fixo (impresso) ou que muda sozinho (tela no local)
+router.patch('/:id/qr-type', requireAuth, requireRole('manager', 'admin'), async (req: Request, res: Response) => {
+  const parsed = QrTypeSchema.safeParse(req.body)
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Dados inválidos' })
+    return
+  }
+  const { data, error } = await supabase
+    .from('locations')
+    .update(parsed.data)
+    .eq('id', req.params.id)
+    .eq('company_id', req.employee.company_id)
+    .select('id, name, address, latitude, longitude, geofence_radius, qr_type, qr_ttl_minutes, is_active')
+    .single()
+  if (error || !data) {
+    res.status(404).json({ error: 'Local não encontrado' })
+    return
+  }
+  res.json({ location: data })
 })
 
 // PATCH /locations/:id/deactivate — desativar QR (admin)

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { AlertTriangle, Trash2, Crosshair, MapPin, MapPinOff, Pin, Plus, Printer, QrCode, RefreshCw, RotateCw, Timer } from 'lucide-react'
+import { clsx } from 'clsx'
+import { AlertTriangle, Maximize2, Trash2, Crosshair, MapPin, MapPinOff, Pin, Plus, Printer, QrCode, RefreshCw, RotateCw, Timer } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
 import { plural } from '@/lib/format'
 import { useEnterOnce } from '@/lib/motion'
@@ -165,14 +166,14 @@ export default function LocationsPage() {
       )}
 
       <NewLocationDialog open={creating} onClose={() => setCreating(false)} onCreated={() => { setFilter('active'); load() }} />
-      <QrDialog location={qrFor} onClose={() => setQrFor(null)} />
+      <QrDialog location={qrFor} onClose={() => setQrFor(null)} onChanged={l => setLocations(list => list?.map(x => (x.id === l.id ? l : x)) ?? list)} />
     </>
   )
 }
 
 /* ---------------- Novo local ---------------- */
 
-const emptyForm = { name: '', address: '', latitude: '', longitude: '', geofence_radius: '150' }
+const emptyForm = { name: '', address: '', latitude: '', longitude: '', geofence_radius: '150', qr_type: 'static', qr_ttl_minutes: '5' }
 
 function NewLocationDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
   const [form, setForm]       = useState(emptyForm)
@@ -229,6 +230,8 @@ function NewLocationDialog({ open, onClose, onCreated }: { open: boolean; onClos
           latitude: lat,
           longitude: lng,
           geofence_radius: radius,
+          qr_type: form.qr_type,
+          qr_ttl_minutes: Number(form.qr_ttl_minutes) || 5,
         }),
       })
       toast({ title: 'Local criado', description: form.name.trim() })
@@ -281,15 +284,64 @@ function NewLocationDialog({ open, onClose, onCreated }: { open: boolean; onClos
         <Field label="Raio permitido (metros)" hint="Distância máxima do local em que o ponto é aceito." error={errors.geofence_radius}>
           <Input inputMode="numeric" value={form.geofence_radius} onChange={set('geofence_radius')} />
         </Field>
-        <p className="text-xs text-subtle">O QR Code deste local é fixo: imprima e cole no lugar onde a equipe bate ponto.</p>
+        <QrTypePicker
+          value={form.qr_type as 'static' | 'dynamic'}
+          ttl={form.qr_ttl_minutes}
+          onChange={v => setForm(f => ({ ...f, qr_type: v }))}
+          onTtl={v => setForm(f => ({ ...f, qr_ttl_minutes: v }))}
+        />
       </form>
     </Dialog>
   )
 }
 
+/* ---------------- Tipo de QR ---------------- */
+
+function QrTypePicker({ value, ttl, onChange, onTtl, disabled }: { value: 'static' | 'dynamic'; ttl: string; onChange: (v: 'static' | 'dynamic') => void; onTtl: (v: string) => void; disabled?: boolean }) {
+  const opts = [
+    { v: 'static' as const, icon: Printer, title: 'QR fixo', text: 'Imprima e cole no local. Nunca muda.' },
+    { v: 'dynamic' as const, icon: RotateCw, title: 'QR que muda', text: 'Fica numa tela (tablet ou monitor) no local e troca sozinho. Foto do código não funciona depois.' },
+  ]
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-medium text-fg">Tipo de QR Code</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {opts.map(o => (
+          <button
+            key={o.v}
+            type="button"
+            disabled={disabled}
+            aria-pressed={value === o.v}
+            onClick={() => onChange(o.v)}
+            className={clsx('flex gap-3 rounded-md border p-3 text-left transition-colors disabled:opacity-60', value === o.v ? 'border-primary bg-primary-soft' : 'bg-surface hover:bg-surface-2')}
+          >
+            <o.icon className={clsx('mt-0.5 h-5 w-5 shrink-0', value === o.v ? 'text-primary' : 'text-subtle')} aria-hidden />
+            <span>
+              <span className="block text-sm font-semibold text-fg">{o.title}</span>
+              <span className="block text-xs text-muted">{o.text}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      {value === 'dynamic' && (
+        <label className="mt-3 flex items-center gap-2 text-sm text-fg">
+          Trocar o código a cada
+          <Select value={ttl} onChange={e => onTtl(e.target.value)} disabled={disabled} className="w-28">
+            {['1', '2', '5', '10', '15', '30'].map(m => <option key={m} value={m}>{m} min</option>)}
+          </Select>
+        </label>
+      )}
+    </fieldset>
+  )
+}
+
 /* ---------------- QR Code ---------------- */
 
-function QrDialog({ location, onClose }: { location: Location | null; onClose: () => void }) {
+function QrDialog({ location, onClose, onChanged }: { location: Location | null; onClose: () => void; onChanged: (l: Location) => void }) {
+  const [override, setOverride] = useState<Location | null>(null)
+  const [saving, setSaving] = useState(false)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const toast = useToast()
   const [qr, setQr]         = useState<{ qrImageBase64: string; refreshAt?: string } | null>(null)
   const [failed, setFailed] = useState(false)
   const [now, setNow]       = useState(Date.now())
@@ -297,7 +349,7 @@ function QrDialog({ location, onClose }: { location: Location | null; onClose: (
   const activeId = useRef<string | null>(null)
   const shown = useRef<Location | null>(null)
   if (location) shown.current = location
-  const loc = shown.current
+  const loc = override ?? shown.current
 
   const fetchQr = useCallback(async (l: Location) => {
     setFailed(false)
@@ -317,6 +369,7 @@ function QrDialog({ location, onClose }: { location: Location | null; onClose: (
   useEffect(() => {
     if (!location) return
     activeId.current = location.id
+    setOverride(null)
     setQr(null)
     fetchQr(location)
     const tick = setInterval(() => setNow(Date.now()), 1000)
@@ -324,6 +377,25 @@ function QrDialog({ location, onClose }: { location: Location | null; onClose: (
   }, [location, fetchQr])
 
   const secondsLeft = qr?.refreshAt ? Math.max(0, Math.round((new Date(qr.refreshAt).getTime() - now) / 1000)) : null
+
+  async function changeType(qr_type: 'static' | 'dynamic', ttl?: number) {
+    if (!loc) return
+    setSaving(true)
+    try {
+      const { location: updated } = await apiFetch<{ location: Location }>(`/api/locations/${loc.id}/qr-type`, {
+        method: 'PATCH', body: JSON.stringify({ qr_type, qr_ttl_minutes: ttl ?? loc.qr_ttl_minutes }),
+      })
+      setOverride(updated); onChanged(updated)
+      clearTimeout(refreshTimer.current); setQr(null); fetchQr(updated)
+      toast({ title: qr_type === 'dynamic' ? 'Agora o código muda sozinho' : 'Agora o código é fixo', description: qr_type === 'static' ? 'Imprima este código e cole no local.' : 'Deixe esta tela aberta num tablet ou monitor no local.' })
+    } catch (err) {
+      toast({ tone: 'error', title: 'Não foi possível mudar', description: (err as Error).message })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function fullscreen() { boxRef.current?.requestFullscreen?.().catch(() => {}) }
 
   function print() {
     if (!qr || !loc) return
@@ -355,12 +427,14 @@ function QrDialog({ location, onClose }: { location: Location | null; onClose: (
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Fechar</Button>
-          <Button icon={Printer} onClick={print} disabled={!qr}>Imprimir</Button>
+          {loc?.qr_type === 'dynamic'
+            ? <Button icon={Maximize2} onClick={fullscreen} disabled={!qr}>Tela cheia</Button>
+            : <Button icon={Printer} onClick={print} disabled={!qr}>Imprimir</Button>}
         </>
       }
     >
       {/* Fundo branco fixo: QR Code precisa de contraste para ser lido, mesmo no tema escuro */}
-      <div className="mx-auto flex aspect-square w-full max-w-[280px] items-center justify-center rounded-md border bg-white p-3">
+      <div ref={boxRef} className="mx-auto flex aspect-square w-full max-w-[280px] items-center justify-center rounded-md border bg-white p-3 [&:fullscreen]:max-w-none [&:fullscreen]:rounded-none [&:fullscreen]:p-[8vmin]">
         {failed ? (
           <div className="text-center text-sm text-danger">
             <p>Não foi possível gerar o QR Code.</p>
@@ -383,6 +457,17 @@ function QrDialog({ location, onClose }: { location: Location | null; onClose: (
         <p className="mt-3 rounded-sm bg-warning-soft px-3 py-2 text-xs text-warning-soft-fg">
           Este código vence sozinho. Para uso contínuo, deixe esta tela aberta num tablet ou monitor no local.
         </p>
+      )}
+      {loc && (
+        <div className="mt-4 border-t pt-4">
+          <QrTypePicker
+            value={loc.qr_type as 'static' | 'dynamic'}
+            ttl={String(loc.qr_ttl_minutes)}
+            disabled={saving}
+            onChange={v => v !== loc.qr_type && changeType(v)}
+            onTtl={v => changeType('dynamic', Number(v))}
+          />
+        </div>
       )}
     </Dialog>
   )
