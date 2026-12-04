@@ -47,7 +47,7 @@ export function WelcomeSplash({ ready }: { ready: boolean }) {
         >
           <Blobs />
           <motion.img
-            src="/mascote/mascote-3.webp" alt="" aria-hidden
+            src="/mascote/mascote-3-v2.webp" alt="" aria-hidden
             initial={{ opacity: 0, x: 60 }} animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.6, delay: 0.1, ease: [0.2, 0.8, 0.2, 1] }}
             className="pointer-events-none mb-6 h-44 w-auto drop-shadow-2xl sm:h-60"

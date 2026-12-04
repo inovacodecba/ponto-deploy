@@ -35,7 +35,7 @@ export function AuthCard({ title, subtitle, children, leaving = false, onLeft }:
           <p className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">Seja bem-vindo!</p>
           <p className="mt-3 text-base opacity-90 lg:text-lg">Seu ponto, direto do celular.</p>
         </motion.div>
-        <img src="/mascote/mascote-2.webp" alt="" aria-hidden className="pointer-events-none absolute bottom-10 right-2 h-[78%] max-h-[230px] w-auto drop-shadow-xl lg:bottom-0 lg:-right-4 lg:h-[50%] lg:max-h-[460px]" />
+        <img src="/mascote/mascote-2-v2.webp" alt="" aria-hidden className="pointer-events-none absolute bottom-10 right-2 h-[78%] max-h-[230px] w-auto drop-shadow-xl lg:bottom-0 lg:-right-4 lg:h-[50%] lg:max-h-[460px]" />
         <p className="hidden text-sm opacity-75 lg:block">© {new Date().getFullYear()} Ponto Code</p>
       </section>
 

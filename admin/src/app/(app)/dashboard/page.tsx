@@ -150,7 +150,7 @@ export default function DashboardPage() {
             </Button>
           </div>
         </div>
-        <img src="/mascote/mascote-1.webp" alt="" aria-hidden className="pointer-events-none absolute -right-2 top-3 w-[38%] max-w-[230px] sm:right-6" />
+        <img src="/mascote/mascote-1-v2.webp" alt="" aria-hidden className="pointer-events-none absolute -right-2 top-3 w-[38%] max-w-[230px] sm:right-6" />
       </motion.section>
 
       {view.summary && (

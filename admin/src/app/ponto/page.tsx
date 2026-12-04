@@ -281,7 +281,7 @@ function HeroCard({ title, records, schedule }: { title: string; records: TodayR
           </button>
         )}
       </div>
-      <img src="/mascote/mascote-3.webp" alt="" aria-hidden className="pointer-events-none absolute -right-3 top-3 w-[40%] max-w-[170px]" />
+      <img src="/mascote/mascote-3-v2.webp" alt="" aria-hidden className="pointer-events-none absolute -right-3 top-3 w-[40%] max-w-[170px]" />
     </motion.section>
   )
 }
