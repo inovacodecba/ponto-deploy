@@ -11,7 +11,7 @@ import { formatTime, plural, todayLabel } from '@/lib/format'
 import { useEnterOnce } from '@/lib/motion'
 import type { TimeRecord } from '@/types'
 import {
-  Avatar, Badge, Button, Card, Chip, ChipRow, EmptyState, IconButton, ListSkeleton, PunchIllustration,
+  Avatar, Badge, Button, Card, Chip, ChipRow, EmptyState, IconButton, ListSkeleton,
   SearchInput, ViewOptions, buttonClasses, type Tone,
 } from '@/components/ui'
 
@@ -150,7 +150,7 @@ export default function DashboardPage() {
             </Button>
           </div>
         </div>
-        <PunchIllustration className="pointer-events-none absolute -bottom-4 -right-6 w-[46%] max-w-[300px] sm:-bottom-6 sm:right-2" />
+        <img src="/mascote/mascote-1.webp" alt="" aria-hidden className="pointer-events-none absolute -right-2 top-3 w-[38%] max-w-[230px] sm:right-6" />
       </motion.section>
 
       {view.summary && (

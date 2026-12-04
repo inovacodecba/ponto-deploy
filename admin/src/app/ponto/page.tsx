@@ -9,7 +9,7 @@ import { supabase } from '@/lib/supabase'
 import { apiFetch } from '@/lib/api'
 import { formatTime, monthKey, monthLabel, todayLabel } from '@/lib/format'
 import { spring } from '@/lib/motion'
-import { Badge, Button, Card, Dialog, Field, IconButton, Input, PunchIllustration, Select, Textarea, useToast } from '@/components/ui'
+import { Badge, Button, Card, Dialog, Field, IconButton, Input, Select, Textarea, useToast } from '@/components/ui'
 import { FileText, Paperclip } from 'lucide-react'
 import { JUST_STATUS, JUSTIFICATIONS_BUCKET, KIND_LABEL, formatDay, type Justification, type JustificationKind } from '@/lib/justifications'
 import { Alert, AuthCard, PasswordInput } from '@/components/layout/AuthCard'
@@ -281,7 +281,7 @@ function HeroCard({ title, records, schedule }: { title: string; records: TodayR
           </button>
         )}
       </div>
-      <PunchIllustration className="pointer-events-none absolute -bottom-3 -right-6 w-[52%] max-w-[210px]" />
+      <img src="/mascote/mascote-3.webp" alt="" aria-hidden className="pointer-events-none absolute -right-3 top-3 w-[40%] max-w-[170px]" />
     </motion.section>
   )
 }

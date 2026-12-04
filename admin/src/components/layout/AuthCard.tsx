@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Eye, EyeOff } from 'lucide-react'
 import { pageVariants } from '@/lib/motion'
-import { Input, PunchIllustration } from '@/components/ui'
+import { Input } from '@/components/ui'
 
 interface AuthCardProps {
   title: string
@@ -35,7 +35,7 @@ export function AuthCard({ title, subtitle, children, leaving = false, onLeft }:
           <p className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">Seja bem-vindo!</p>
           <p className="mt-3 text-base opacity-90 lg:text-lg">Seu ponto, direto do celular.</p>
         </motion.div>
-        <PunchIllustration className="pointer-events-none absolute -bottom-2 right-0 hidden w-[58%] max-w-[420px] opacity-95 lg:block [&_.fill-primary]:fill-primary-fg [&_.fill-primary\/10]:fill-primary-fg/10" />
+        <img src="/mascote/mascote-2.webp" alt="" aria-hidden className="pointer-events-none absolute bottom-0 right-6 hidden h-[58%] max-h-[520px] w-auto drop-shadow-xl lg:block" />
         <p className="hidden text-sm opacity-75 lg:block">© {new Date().getFullYear()} Ponto Code</p>
       </section>
 
