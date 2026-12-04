@@ -99,4 +99,28 @@ router.patch('/:id/deactivate', requireAuth, requireRole('admin'), async (req: R
   res.json({ message: 'Local desativado com sucesso' })
 })
 
+// DELETE /locations/:id — exclui local sem batidas (com batidas, só desativar: o histórico precisa ser guardado)
+router.delete('/:id', requireAuth, requireRole('manager', 'admin'), async (req: Request, res: Response) => {
+  const { data: location } = await supabase
+    .from('locations').select('id').eq('id', req.params.id).eq('company_id', req.employee.company_id).maybeSingle()
+  if (!location) {
+    res.status(404).json({ error: 'Local não encontrado' })
+    return
+  }
+
+  const { count } = await supabase
+    .from('time_records').select('id', { count: 'exact', head: true }).eq('location_id', location.id)
+  if (count) {
+    res.status(409).json({ error: 'Este local já tem batidas registradas e o histórico precisa ser guardado. Use "Desativar" para ele parar de funcionar.' })
+    return
+  }
+
+  const { error } = await supabase.from('locations').delete().eq('id', location.id).eq('company_id', req.employee.company_id)
+  if (error) {
+    res.status(500).json({ error: 'Erro ao excluir local' })
+    return
+  }
+  res.json({ message: 'Local excluído' })
+})
+
 export default router

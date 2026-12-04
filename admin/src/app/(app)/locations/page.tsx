@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { AlertTriangle, Crosshair, MapPin, MapPinOff, Pin, Plus, Printer, QrCode, RefreshCw, RotateCw, Timer } from 'lucide-react'
+import { AlertTriangle, Trash2, Crosshair, MapPin, MapPinOff, Pin, Plus, Printer, QrCode, RefreshCw, RotateCw, Timer } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
 import { plural } from '@/lib/format'
 import { useEnterOnce } from '@/lib/motion'
@@ -58,6 +58,23 @@ export default function LocationsPage() {
       toast({ title: 'Local desativado', description: loc.name })
     } catch (err) {
       toast({ tone: 'error', title: 'Não foi possível desativar', description: (err as Error).message })
+    }
+  }
+
+  async function remove(loc: Location) {
+    const ok = await confirm({
+      title: `Excluir "${loc.name}"?`,
+      description: 'O local e o QR Code dele somem de vez. Só é possível excluir locais que ainda não têm nenhuma batida registrada.',
+      confirmLabel: 'Excluir local',
+      tone: 'danger',
+    })
+    if (!ok) return
+    try {
+      await apiFetch(`/api/locations/${loc.id}`, { method: 'DELETE' })
+      setLocations(list => list?.filter(l => l.id !== loc.id) ?? list)
+      toast({ title: 'Local excluído', description: loc.name })
+    } catch (err) {
+      toast({ tone: 'error', title: 'Não foi possível excluir', description: (err as Error).message })
     }
   }
 
@@ -132,12 +149,15 @@ export default function LocationsPage() {
                   {loc.latitude == null && <Badge tone="warning" icon={AlertTriangle}>Sem coordenadas</Badge>}
                 </div>
 
-                {loc.is_active && (
-                  <div className="mt-auto flex gap-2 pt-4">
-                    <Button variant="secondary" icon={QrCode} className="flex-1" onClick={() => setQrFor(loc)}>Ver QR Code</Button>
-                    <IconButton icon={MapPinOff} label={`Desativar ${loc.name}`} variant="danger-ghost" onClick={() => deactivate(loc)} />
-                  </div>
-                )}
+                <div className="mt-auto flex gap-2 pt-4">
+                  {loc.is_active ? (
+                    <>
+                      <Button variant="secondary" icon={QrCode} className="flex-1" onClick={() => setQrFor(loc)}>Ver QR Code</Button>
+                      <IconButton icon={MapPinOff} label={`Desativar ${loc.name}`} variant="danger-ghost" onClick={() => deactivate(loc)} />
+                    </>
+                  ) : <span className="flex-1" />}
+                  <IconButton icon={Trash2} label={`Excluir ${loc.name}`} variant="danger-ghost" onClick={() => remove(loc)} />
+                </div>
               </Card>
             </motion.li>
           ))}
