@@ -40,6 +40,7 @@ const Tab   = createBottomTabNavigator<TabParams>()
 function MainTabs() {
   return (
     <Tab.Navigator
+      initialRouteName="Scanner"
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor:   '#2563eb',
@@ -63,8 +64,8 @@ function MainTabs() {
         },
       })}
     >
-      <Tab.Screen name="Home"    component={HomeScreen}    options={{ title: 'Início' }} />
       <Tab.Screen name="Scanner" component={ScannerScreen} options={{ title: 'Bater Ponto' }} />
+      <Tab.Screen name="Home"    component={HomeScreen}    options={{ title: 'Hoje' }} />
       <Tab.Screen name="History" component={HistoryScreen} options={{ title: 'Histórico' }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: 'Perfil' }} />
     </Tab.Navigator>

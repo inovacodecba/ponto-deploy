@@ -60,7 +60,7 @@ export default function ConfirmScreen() {
             <View style={s.infoRow}>
               <Ionicons name="calendar-outline" size={18} color="#6b7280" />
               <Text style={s.infoLabel}>Data</Text>
-              <Text style={s.infoValue} numberOfLines={1} style={[s.infoValue, { textTransform: 'capitalize' }]}>{date}</Text>
+              <Text numberOfLines={1} style={[s.infoValue, { textTransform: 'capitalize' }]}>{date}</Text>
             </View>
 
             <View style={s.infoRow}>

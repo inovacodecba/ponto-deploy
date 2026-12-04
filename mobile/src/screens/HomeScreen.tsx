@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiFetch } from '@/config/api'
 
-interface Record {
+interface PunchRecord {
   id:          string
   recorded_at: string
   punch_type:  string
@@ -26,13 +26,13 @@ const PUNCH_LABELS: Record<string, { label: string; color: string; icon: string 
 
 export default function HomeScreen() {
   const { employee } = useAuth()
-  const [records,     setRecords]     = useState<Record[]>([])
+  const [records,     setRecords]     = useState<PunchRecord[]>([])
   const [refreshing,  setRefreshing]  = useState(false)
   const [loading,     setLoading]     = useState(true)
 
   async function load() {
     try {
-      const data = await apiFetch<{ records: Record[] }>('/api/time-records/today')
+      const data = await apiFetch<{ records: PunchRecord[] }>('/api/time-records/today')
       setRecords(data.records)
     } catch {
       // silencioso no primeiro load

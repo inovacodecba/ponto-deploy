@@ -10,3 +10,7 @@ web-build/
 *.key
 *.mobileprovision
 *.orig.*
+
+# Projeto nativo gerado por "expo prebuild" (não versionar)
+/android
+/ios

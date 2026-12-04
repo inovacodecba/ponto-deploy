@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import {
   View, Text, StyleSheet, TouchableOpacity,
   Alert, ActivityIndicator, Vibration,
@@ -6,7 +6,7 @@ import {
 import { CameraView, Camera } from 'expo-camera'
 import * as Location from 'expo-location'
 import * as Device from 'expo-device'
-import { useNavigation } from '@react-navigation/native'
+import { useNavigation, useFocusEffect, useIsFocused } from '@react-navigation/native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { Ionicons } from '@expo/vector-icons'
 import { apiFetch } from '@/config/api'
@@ -27,6 +27,14 @@ export default function ScannerScreen() {
   const [scanning,  setScanning]  = useState(true)
   const [loading,   setLoading]   = useState(false)
   const lastScan    = useRef<string>('')
+  const isFocused   = useIsFocused()
+
+  // Ao voltar para esta tela (ex.: depois da confirmação), o leitor fica pronto de novo
+  useFocusEffect(useCallback(() => {
+    lastScan.current = ''
+    setScanning(true)
+    setLoading(false)
+  }, []))
 
   useEffect(() => {
     Camera.requestCameraPermissionsAsync().then(({ status }) => {
@@ -76,6 +84,7 @@ export default function ScannerScreen() {
       })
 
       Vibration.vibrate([0, 100, 50, 100])
+      setLoading(false)
       nav.navigate('Confirm', { result })
     } catch (err: any) {
       Alert.alert(
@@ -83,8 +92,6 @@ export default function ScannerScreen() {
         err.message ?? 'Tente novamente',
         [{ text: 'OK', onPress: () => { setScanning(true); setLoading(false) } }]
       )
-    } finally {
-      if (!loading) setLoading(false)
     }
   }
 
@@ -104,11 +111,13 @@ export default function ScannerScreen() {
 
   return (
     <View style={s.container}>
-      <CameraView
-        style={StyleSheet.absoluteFill}
-        onBarcodeScanned={scanning && !loading ? handleBarcode : undefined}
-        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-      />
+      {isFocused && (
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          onBarcodeScanned={scanning && !loading ? handleBarcode : undefined}
+          barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+        />
+      )}
 
       {/* Overlay escuro nas bordas */}
       <View style={s.overlay}>

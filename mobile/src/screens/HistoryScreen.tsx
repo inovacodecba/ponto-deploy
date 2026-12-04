@@ -6,7 +6,7 @@ import {
 import { Ionicons } from '@expo/vector-icons'
 import { apiFetch } from '@/config/api'
 
-interface Record {
+interface PunchRecord {
   id: string
   recorded_at: string
   punch_type:  string
@@ -17,7 +17,7 @@ interface Record {
 
 interface DayGroup {
   date:    string
-  records: Record[]
+  records: PunchRecord[]
 }
 
 const PUNCH_LABELS: Record<string, { label: string; color: string }> = {
@@ -39,7 +39,7 @@ export default function HistoryScreen() {
   async function load() {
     setLoading(true)
     try {
-      const data = await apiFetch<{ records: Record[] }>(`/api/time-records/history?month=${month}`)
+      const data = await apiFetch<{ records: PunchRecord[] }>(`/api/time-records/history?month=${month}`)
       setGroups(groupByDay(data.records))
     } catch {
       setGroups([])
@@ -136,8 +136,8 @@ export default function HistoryScreen() {
   )
 }
 
-function groupByDay(records: Record[]): DayGroup[] {
-  const map = new Map<string, Record[]>()
+function groupByDay(records: PunchRecord[]): DayGroup[] {
+  const map = new Map<string, PunchRecord[]>()
   for (const r of records) {
     const day = r.recorded_at.slice(0, 10)
     if (!map.has(day)) map.set(day, [])
