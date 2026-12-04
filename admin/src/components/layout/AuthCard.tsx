@@ -25,10 +25,10 @@ export function AuthCard({ title, subtitle, children, leaving = false, onLeft }:
       onAnimationComplete={() => { if (leaving) onLeft?.() }}
     >
       {/* Painel de boas-vindas */}
-      <section className="relative isolate overflow-hidden bg-primary px-6 pb-20 pt-[calc(2rem+env(safe-area-inset-top))] text-primary-fg lg:flex lg:flex-col lg:justify-between lg:p-12">
+      <section className="relative isolate overflow-hidden bg-[rgb(var(--sidebar))] px-6 pb-20 pt-[calc(2rem+env(safe-area-inset-top))] text-white lg:flex lg:flex-col lg:justify-between lg:p-12">
         <Waves />
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-primary-fg/15 text-lg font-extrabold" aria-hidden>P</span>
+          <span className="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-white/15 text-lg font-extrabold" aria-hidden>P</span>
           <span className="text-lg font-bold">Ponto Code</span>
         </div>
         <motion.div variants={pageVariants} initial="initial" animate="animate" className="relative z-[1] mt-8 max-w-[60%] lg:mt-0 lg:max-w-md">
@@ -63,13 +63,13 @@ function Waves() {
         viewBox="0 0 600 600" preserveAspectRatio="none" className="absolute -right-24 -top-24 h-[140%] w-[90%] opacity-25"
         animate={{ rotate: [0, 6, 0] }} transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
       >
-        <path d="M421 61c74 41 140 117 132 195-8 79-90 160-178 196-88 37-182 29-246-21C65 381 31 287 56 205 80 123 163 52 250 33c58-12 117-6 171 28z" className="fill-primary-fg/30" />
+        <path d="M421 61c74 41 140 117 132 195-8 79-90 160-178 196-88 37-182 29-246-21C65 381 31 287 56 205 80 123 163 52 250 33c58-12 117-6 171 28z" className="fill-white/30" />
       </motion.svg>
       <motion.svg
         viewBox="0 0 600 600" preserveAspectRatio="none" className="absolute -bottom-40 -left-32 h-[90%] w-[80%] opacity-20"
         animate={{ rotate: [0, -8, 0] }} transition={{ duration: 22, repeat: Infinity, ease: 'easeInOut' }}
       >
-        <path d="M393 89c60 37 108 105 104 172-5 67-62 134-131 169-69 36-150 40-205 4-55-37-84-114-73-184 11-69 63-131 128-160 63-28 117-38 177-1z" className="fill-primary-fg/40" />
+        <path d="M393 89c60 37 108 105 104 172-5 67-62 134-131 169-69 36-150 40-205 4-55-37-84-114-73-184 11-69 63-131 128-160 63-28 117-38 177-1z" className="fill-white/40" />
       </motion.svg>
       {/* borda ondulada que encaixa no formulário (celular) */}
       <svg viewBox="0 0 1440 120" preserveAspectRatio="none" className="absolute inset-x-0 bottom-0 h-16 w-full lg:hidden">

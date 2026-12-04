@@ -41,7 +41,7 @@ export function WelcomeSplash({ ready }: { ready: boolean }) {
           key="welcome"
           role="status"
           aria-live="polite"
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden bg-primary px-6 text-primary-fg"
+          className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden bg-[rgb(var(--sidebar))] px-6 text-white"
           initial={{ y: 0 }}
           exit={{ y: '-100%', transition: { duration: 0.7, ease: [0.7, 0, 0.25, 1] } }}
         >
@@ -74,9 +74,9 @@ export function WelcomeSplash({ ready }: { ready: boolean }) {
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }}
             className="absolute bottom-[calc(3rem+env(safe-area-inset-bottom))] flex w-40 flex-col items-center gap-2"
           >
-            <div className="h-1 w-full overflow-hidden rounded-full bg-primary-fg/20">
+            <div className="h-1 w-full overflow-hidden rounded-full bg-white/20">
               <motion.div
-                className="h-full w-1/3 rounded-full bg-primary-fg"
+                className="h-full w-1/3 rounded-full bg-white"
                 animate={{ x: ['-100%', '300%'] }}
                 transition={{ duration: 1.1, repeat: Infinity, ease: 'easeInOut' }}
               />
@@ -93,11 +93,11 @@ function Blobs() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0">
       <motion.div
-        className="absolute -left-32 -top-32 h-96 w-96 rounded-[42%_58%_63%_37%/45%_40%_60%_55%] bg-primary-fg/10"
+        className="absolute -left-32 -top-32 h-96 w-96 rounded-[42%_58%_63%_37%/45%_40%_60%_55%] bg-white/10"
         animate={{ rotate: 360 }} transition={{ duration: 20, repeat: Infinity, ease: 'linear' }}
       />
       <motion.div
-        className="absolute -bottom-40 -right-24 h-[28rem] w-[28rem] rounded-[58%_42%_37%_63%/55%_60%_40%_45%] bg-primary-fg/10"
+        className="absolute -bottom-40 -right-24 h-[28rem] w-[28rem] rounded-[58%_42%_37%_63%/55%_60%_40%_45%] bg-white/10"
         animate={{ rotate: -360 }} transition={{ duration: 26, repeat: Infinity, ease: 'linear' }}
       />
     </div>
