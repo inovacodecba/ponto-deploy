@@ -12,6 +12,7 @@ import { useTheme } from '@/lib/theme'
 import { pageVariants, softSpring } from '@/lib/motion'
 import { Button, IconButton, useConfirm } from '@/components/ui'
 import { AuthCard } from './AuthCard'
+import { WelcomeSplash } from './WelcomeSplash'
 import { ChangePasswordDialog, ForcePasswordChange } from './ChangePassword'
 import { CompanySwitcher, PlatformProvider, type PlatformInfo } from './platform'
 
@@ -27,7 +28,17 @@ const NAV: NavItem[] = [
   { href: '/reports',     label: 'Relatórios', icon: FileBarChart },
 ]
 
-export default function AppShell({ children }: { children: React.ReactNode }) {
+export default function AppShell(props: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false)
+  return (
+    <>
+      <WelcomeSplash ready={ready} />
+      <AppShellInner {...props} onReady={setReady} />
+    </>
+  )
+}
+
+function AppShellInner({ children, onReady }: { children: React.ReactNode; onReady: (r: boolean) => void }) {
   const router   = useRouter()
   const pathname = usePathname()
   const [access, setAccess]     = useState<'loading' | 'ok' | 'denied'>('loading')
@@ -36,6 +47,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const multiCompany = (platformInfo.companies?.length ?? 0) > 1
   const [pending, setPending]   = useState(0)
   const ready = access === 'ok'
+  useEffect(() => { if (access !== 'loading') onReady(true) }, [access, onReady])
 
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data: { session } }) => {
@@ -154,83 +166,66 @@ function Logo() {
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + '/')
 
+function SideLink({ href, label, icon: Icon, active, badge }: { href: string; label: string; icon: LucideIcon; active: boolean; badge?: number }) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? 'page' : undefined}
+      className={clsx(
+        'group relative flex h-12 items-center gap-3 pl-4 pr-4 text-sm font-semibold transition-colors',
+        active ? 'text-primary' : 'text-primary-fg/75 hover:text-primary-fg',
+      )}
+    >
+      {active ? (
+        // "aba" que encaixa o item ativo no conteúdo, com cantos curvos invertidos
+        <motion.span layoutId="sidebar-active" transition={softSpring} className="absolute inset-y-0 left-0 -right-px rounded-l-[22px] bg-bg">
+          <span aria-hidden className="absolute -top-5 right-0 h-5 w-5 bg-[radial-gradient(circle_at_0_0,transparent_19.5px,rgb(var(--bg))_20px)]" />
+          <span aria-hidden className="absolute -bottom-5 right-0 h-5 w-5 bg-[radial-gradient(circle_at_0_100%,transparent_19.5px,rgb(var(--bg))_20px)]" />
+        </motion.span>
+      ) : (
+        <span aria-hidden className="absolute inset-y-1 left-0 right-3 rounded-[18px] bg-primary-fg/0 transition-colors group-hover:bg-primary-fg/10" />
+      )}
+      <Icon className="relative h-5 w-5 transition-transform group-hover:scale-110" aria-hidden />
+      <span className="relative flex-1">{label}</span>
+      {!!badge && (
+        <span className={clsx('relative rounded-full px-2 text-xs font-bold tabular-nums', active ? 'bg-warning-soft text-warning-soft-fg' : 'bg-primary-fg text-primary')} aria-label={`${badge} pendentes`}>
+          {badge}
+        </span>
+      )}
+    </Link>
+  )
+}
+
 function Sidebar({ pathname, pending, platform, multiCompany }: { pathname: string; pending: number; platform: boolean; multiCompany: boolean }) {
   const signOut = useSignOut()
+  const items: NavItem[] = [
+    ...NAV,
+    { href: '/schedules', label: 'Jornadas', icon: CalendarClock },
+    { href: '/settings', label: 'App do funcionário', icon: Smartphone },
+  ]
   return (
-    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r bg-surface md:flex">
-      <div className="flex h-16 items-center border-b px-5"><Logo /></div>
-      {multiCompany && <div className="border-b p-3"><CompanySwitcher /></div>}
-      <nav aria-label="Menu principal" className="flex-1 space-y-1 p-3">
-        {NAV.map(item => {
-          const active = isActive(pathname, item.href)
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={active ? 'page' : undefined}
-              className={clsx(
-                'relative flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors',
-                active ? 'text-primary-soft-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
-              )}
-            >
-              {active && <motion.span layoutId="sidebar-active" transition={softSpring} className="absolute inset-0 rounded-sm bg-primary-soft" />}
-              <item.icon className="relative h-5 w-5" aria-hidden />
-              <span className="relative flex-1">{item.label}</span>
-              {item.href === '/adjustments' && pending > 0 && (
-                <span className="relative rounded-full bg-warning-soft px-2 text-xs font-bold tabular-nums text-warning-soft-fg" aria-label={`${pending} pendentes`}>
-                  {pending}
-                </span>
-              )}
-            </Link>
-          )
-        })}
-        <Link
-          href="/schedules"
-          aria-current={isActive(pathname, '/schedules') ? 'page' : undefined}
-          className={clsx(
-            'relative flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors',
-            isActive(pathname, '/schedules') ? 'text-primary-soft-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
-          )}
-        >
-          {isActive(pathname, '/schedules') && <motion.span layoutId="sidebar-active" transition={softSpring} className="absolute inset-0 rounded-sm bg-primary-soft" />}
-          <CalendarClock className="relative h-5 w-5" aria-hidden />
-          <span className="relative">Jornadas</span>
-        </Link>
-        <Link
-          href="/settings"
-          aria-current={isActive(pathname, '/settings') ? 'page' : undefined}
-          className={clsx(
-            'relative flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors',
-            isActive(pathname, '/settings') ? 'text-primary-soft-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
-          )}
-        >
-          {isActive(pathname, '/settings') && <motion.span layoutId="sidebar-active" transition={softSpring} className="absolute inset-0 rounded-sm bg-primary-soft" />}
-          <Smartphone className="relative h-5 w-5" aria-hidden />
-          <span className="relative">App do funcionário</span>
-        </Link>
+    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-primary text-primary-fg md:flex">
+      <div className="flex h-20 items-center gap-2.5 px-6">
+        <span className="inline-flex h-9 w-9 items-center justify-center rounded-[12px] bg-primary-fg text-sm font-extrabold text-primary" aria-hidden>P</span>
+        <span className="text-lg font-bold">Ponto Code</span>
+      </div>
+      {multiCompany && <div className="px-4 pb-3"><CompanySwitcher /></div>}
+      <nav aria-label="Menu principal" className="flex-1 space-y-1 overflow-y-auto py-6 pl-4">
+        {items.map(item => (
+          <SideLink key={item.href} {...item} active={isActive(pathname, item.href)} badge={item.href === '/adjustments' ? pending : undefined} />
+        ))}
         {platform && (
           <>
-            <p className="px-3 pb-1 pt-5 text-xs font-semibold uppercase tracking-wide text-subtle">Plataforma</p>
-            <Link
-              href="/companies"
-              aria-current={isActive(pathname, '/companies') ? 'page' : undefined}
-              className={clsx(
-                'relative flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors',
-                isActive(pathname, '/companies') ? 'text-primary-soft-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
-              )}
-            >
-              {isActive(pathname, '/companies') && <motion.span layoutId="sidebar-active" transition={softSpring} className="absolute inset-0 rounded-sm bg-primary-soft" />}
-              <Building2 className="relative h-5 w-5" aria-hidden />
-              <span className="relative">Empresas</span>
-            </Link>
+            <p className="px-4 pb-1 pt-5 text-xs font-semibold uppercase tracking-wide text-primary-fg/60">Plataforma</p>
+            <SideLink href="/companies" label="Empresas" icon={Building2} active={isActive(pathname, '/companies')} />
           </>
         )}
       </nav>
-      <div className="flex items-center gap-1 border-t p-3">
+      <div className="flex items-center gap-1 p-4 [&_button]:text-primary-fg/80 [&_button:hover]:bg-primary-fg/10 [&_button:hover]:text-primary-fg">
         <button
           type="button"
           onClick={signOut}
-          className="flex h-11 flex-1 items-center gap-3 rounded-sm px-3 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+          className="flex h-11 flex-1 items-center gap-3 rounded-[14px] px-3 text-sm font-semibold transition-colors"
         >
           <LogOut className="h-5 w-5" aria-hidden />Sair
         </button>

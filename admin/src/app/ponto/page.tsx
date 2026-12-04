@@ -1,5 +1,6 @@
 'use client'
 
+import { WelcomeSplash, prepareWelcome } from '@/components/layout/WelcomeSplash'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import jsQR from 'jsqr'
@@ -40,7 +41,7 @@ export default function PontoPage() {
     return <div role="status" aria-label="Carregando" className="flex min-h-dvh items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden /></div>
   }
   if (state === 'login') return <EmployeeLogin onDone={loadMe} />
-  return <PunchHome firstName={name} onSignOut={async () => { await supabase.auth.signOut({ scope: 'local' }); setState('login') }} />
+  return <><WelcomeSplash ready /><PunchHome firstName={name} onSignOut={async () => { await supabase.auth.signOut({ scope: 'local' }); setState('login') }} /></>
 }
 
 /* ---------------- Entrar ---------------- */
@@ -56,8 +57,8 @@ function EmployeeLogin({ onDone }: { onDone: () => void }) {
     e.preventDefault()
     setLoading(true); setError(''); setInfo('')
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-    setLoading(false)
-    if (error) { setError('E-mail ou senha incorretos.'); return }
+    if (error) { setLoading(false); setError('E-mail ou senha incorretos.'); return }
+    await prepareWelcome()
     onDone()
   }
 

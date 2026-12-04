@@ -6,6 +6,7 @@ import { LogIn } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { Button, Field, Input } from '@/components/ui'
 import { Alert, AuthCard, PasswordInput } from '@/components/layout/AuthCard'
+import { prepareWelcome } from '@/components/layout/WelcomeSplash'
 
 export default function AuthPage() {
   const router = useRouter()
@@ -26,6 +27,7 @@ export default function AuthPage() {
       setLoading(false)
       return
     }
+    await prepareWelcome()
     router.push('/dashboard')
   }
 
