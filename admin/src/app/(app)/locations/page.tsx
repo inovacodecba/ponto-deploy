@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { clsx } from 'clsx'
-import { AlertTriangle, Maximize2, Trash2, Crosshair, MapPin, MapPinOff, Pin, Plus, Printer, QrCode, RefreshCw, RotateCw, Timer } from 'lucide-react'
+import { AlertTriangle, Maximize2, Search, Link2, Trash2, Crosshair, MapPin, MapPinOff, Pin, Plus, Printer, QrCode, RefreshCw, RotateCw, Timer } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
+import { geocodeByCep, parseCoords } from '@/lib/geocode'
 import { plural } from '@/lib/format'
 import { useEnterOnce } from '@/lib/motion'
 import type { Location } from '@/types'
@@ -173,7 +174,7 @@ export default function LocationsPage() {
 
 /* ---------------- Novo local ---------------- */
 
-const emptyForm = { name: '', address: '', latitude: '', longitude: '', geofence_radius: '150', qr_type: 'static', qr_ttl_minutes: '5' }
+const emptyForm = { cep: '', number: '', link: '', name: '', address: '', latitude: '', longitude: '', geofence_radius: '150', qr_type: 'static', qr_ttl_minutes: '5' }
 
 function NewLocationDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
   const [form, setForm]       = useState(emptyForm)
@@ -182,7 +183,40 @@ function NewLocationDialog({ open, onClose, onCreated }: { open: boolean; onClos
   const [locating, setLocating] = useState(false)
   const toast = useToast()
 
-  useEffect(() => { if (open) { setForm(emptyForm); setErrors({}) } }, [open])
+  const [searching, setSearching] = useState(false)
+  const [geoNote, setGeoNote] = useState('')
+
+  useEffect(() => { if (open) { setForm(emptyForm); setErrors({}); setGeoNote('') } }, [open])
+
+  async function searchCep() {
+    setSearching(true); setGeoNote('')
+    try {
+      const g = await geocodeByCep(form.cep, form.number)
+      setForm(f => ({ ...f, latitude: String(g.latitude), longitude: String(g.longitude), address: f.address || g.address, geofence_radius: g.precision === 'exact' ? f.geofence_radius : String(Math.max(Number(f.geofence_radius) || 0, g.precision === 'street' ? 300 : 500)) }))
+      setErrors(e => ({ ...e, latitude: undefined, longitude: undefined }))
+      setGeoNote(g.precision === 'exact'
+        ? 'Achamos o endereço com o número. Confira no mapa se o marcador está no lugar certo.'
+        : g.precision === 'street'
+          ? 'Achamos a rua, mas não o número exato. Aumentamos o raio para 300 m. Confira no mapa; se puder, use o link do Google Maps para ficar exato.'
+          : 'Achamos só a região do CEP. Aumentamos o raio para 500 m. Recomendamos colar o link do Google Maps para ficar exato.')
+    } catch (err) {
+      toast({ tone: 'error', title: 'Não foi possível buscar', description: (err as Error).message })
+    } finally {
+      setSearching(false)
+    }
+  }
+
+  function applyLink(text: string) {
+    setForm(f => ({ ...f, link: text }))
+    const c = parseCoords(text)
+    if (c) {
+      setForm(f => ({ ...f, link: text, latitude: c.latitude.toFixed(6), longitude: c.longitude.toFixed(6) }))
+      setErrors(e => ({ ...e, latitude: undefined, longitude: undefined }))
+      setGeoNote('Coordenadas preenchidas pelo link. Confira no mapa.')
+    } else if (/goo\.gl|maps\.app/.test(text)) {
+      setGeoNote('Esse é um link curto. Abra o link, toque e segure no ponto exato do mapa e copie os números que aparecem (ex.: -23.536799, -47.270390).')
+    }
+  }
 
   const set = (k: keyof typeof emptyForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
 
@@ -266,19 +300,46 @@ function NewLocationDialog({ open, onClose, onCreated }: { open: boolean; onClos
         </Field>
 
         <fieldset className="space-y-3 rounded-sm border p-3">
-          <legend className="px-1 text-sm font-medium text-fg">Coordenadas</legend>
+          <legend className="px-1 text-sm font-medium text-fg">Onde fica</legend>
+
+          <p className="text-sm font-medium text-fg">Pelo CEP</p>
+          <div className="grid grid-cols-[1fr_96px] gap-2">
+            <Input inputMode="numeric" value={form.cep} onChange={set('cep')} placeholder="CEP" aria-label="CEP" autoComplete="postal-code" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); searchCep() } }} />
+            <Input value={form.number} onChange={set('number')} placeholder="Número" aria-label="Número" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); searchCep() } }} />
+          </div>
+          <Button variant="secondary" icon={Search} block loading={searching} onClick={searchCep}>Buscar endereço</Button>
+
+          <p className="pt-1 text-sm font-medium text-fg">Ou pelo Google Maps <span className="font-normal text-muted">(mais exato)</span></p>
+          <div className="relative">
+            <Link2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden />
+            <Input value={form.link} onChange={e => applyLink(e.target.value)} placeholder="Cole o link ou as coordenadas" aria-label="Link do Google Maps ou coordenadas" className="pl-9" autoComplete="off" />
+          </div>
+          <p className="text-xs text-subtle">No Google Maps, toque e segure no ponto exato; copie os números que aparecem (ex.: -23.536799, -47.270390) e cole aqui.</p>
+
+          <p className="pt-1 text-sm font-medium text-fg">Ou, se estiver no local agora</p>
           <Button variant="secondary" icon={Crosshair} block loading={locating} onClick={fillMyLocation}>
             Usar minha localização atual
           </Button>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Latitude" error={errors.latitude}>
-              <Input value={form.latitude} onChange={set('latitude')} placeholder="-15.601411" autoComplete="off" />
-            </Field>
-            <Field label="Longitude" error={errors.longitude}>
-              <Input value={form.longitude} onChange={set('longitude')} placeholder="-56.097892" autoComplete="off" />
-            </Field>
-          </div>
-          <p className="text-xs text-subtle">Sem coordenadas, o app não consegue conferir se a pessoa está no local.</p>
+
+          {geoNote && <p className="rounded-sm bg-primary-soft px-3 py-2 text-xs text-primary-soft-fg" role="status">{geoNote}</p>}
+
+          {form.latitude && form.longitude && !Number.isNaN(Number(form.latitude)) && !Number.isNaN(Number(form.longitude)) && (
+            <MapPreview lat={Number(form.latitude)} lng={Number(form.longitude)} />
+          )}
+
+          <details className="text-sm">
+            <summary className="cursor-pointer select-none py-1 text-muted">Ver ou editar as coordenadas</summary>
+            <div className="mt-2 grid grid-cols-2 gap-3">
+              <Field label="Latitude" error={errors.latitude}>
+                <Input value={form.latitude} onChange={set('latitude')} placeholder="-15.601411" autoComplete="off" />
+              </Field>
+              <Field label="Longitude" error={errors.longitude}>
+                <Input value={form.longitude} onChange={set('longitude')} placeholder="-56.097892" autoComplete="off" />
+              </Field>
+            </div>
+          </details>
+          {(errors.latitude || errors.longitude) && <p className="text-xs text-danger">{errors.latitude || errors.longitude}</p>}
+          <p className="text-xs text-subtle">Sem a localização, o app não consegue conferir se a pessoa está no local.</p>
         </fieldset>
 
         <Field label="Raio permitido (metros)" hint="Distância máxima do local em que o ponto é aceito." error={errors.geofence_radius}>
@@ -292,6 +353,21 @@ function NewLocationDialog({ open, onClose, onCreated }: { open: boolean; onClos
         />
       </form>
     </Dialog>
+  )
+}
+
+/* ---------------- Mapa ---------------- */
+
+function MapPreview({ lat, lng }: { lat: number; lng: number }) {
+  const d = 0.004
+  const src = `https://www.openstreetmap.org/export/embed.html?bbox=${lng - d},${lat - d},${lng + d},${lat + d}&layer=mapnik&marker=${lat},${lng}`
+  return (
+    <div className="overflow-hidden rounded-sm border">
+      <iframe title="Mapa do local" src={src} className="h-48 w-full" loading="lazy" />
+      <a href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer" className="block border-t bg-surface-2 px-3 py-2 text-center text-xs font-medium text-primary hover:underline">
+        Conferir no Google Maps
+      </a>
+    </div>
   )
 }
 
